@@ -1,0 +1,1693 @@
+<script>
+async function livro_razao_pg() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-s btn-sm" id="lr-btn-csv" onclick="lrExportar()" style="display:none">📥 Exportar CSV</button>'+
+    '<button class="btn btn-s btn-sm" id="lr-btn-imp" onclick="lrImprimir()" style="display:none">🖨 Imprimir</button>';
+
+  document.getElementById('content').innerHTML = '<div class="ld"><div class="sp"></div>Carregando...</div>';
+  const meta = await api('/livro_razao?meta_only=1');
+  _LR = { rows:[], ...meta };
+  lrRenderPage();
+}
+
+function lrRenderPage() {
+  const cliOpts = '<option value="">Todos os clientes</option>' +
+    (_LR.clientes||[]).map(c=>`<option value="${c.ID}">${c.Razao}</option>`).join('');
+  const contaOpts = '<option value="">Todas as contas</option>' +
+    (_LR.contas||[]).map(c=>`<option value="${c.ID}">${c.NConta?c.NConta+' — ':''} ${c.ContaContabil||c.Conta||''}</option>`).join('');
+  const veiOpts = '<option value="">Todos os veículos</option>' +
+    (_LR.veiculos||[]).map(v=>`<option value="${v.ID}">${v.Placa} — ${v.Modelo||''}</option>`).join('');
+  const origOpts = '<option value="">Todas as origens</option>' +
+    (_LR.origens||[]).map(o=>`<option value="${o}">${o}</option>`).join('');
+
+  document.getElementById('content').innerHTML =
+  '<div style="display:flex;flex-direction:column;height:calc(100vh - 64px);overflow:hidden">'+
+
+  // ── Filtros ────────────────────────────────────────────────────────────────
+  '<div style="flex-shrink:0;background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:12px 16px;margin:0 0 10px">'+
+    '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">'+
+      '<span>📒 LIVRO RAZÃO <span style="font-weight:400;color:var(--txt3)">(todos os filtros opcionais)</span></span>'+
+      '<button class="btn btn-s btn-sm" onclick="lrLimpar()" style="font-size:10px">✕ Limpar</button>'+
+    '</div>'+
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:160px">'+
+        '<label class="fl" style="font-size:10px">Conta Contábil</label>'+
+        '<select class="fs" id="lr-f-conta" style="font-size:12px">'+contaOpts+'</select>'+
+      '</div>'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">'+
+        '<label class="fl" style="font-size:10px">Origem</label>'+
+        '<select class="fs" id="lr-f-origem" style="font-size:12px">'+origOpts+'</select>'+
+      '</div>'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:150px">'+
+        '<label class="fl" style="font-size:10px">Cliente</label>'+
+        '<select class="fs" id="lr-f-cli" style="font-size:12px">'+cliOpts+'</select>'+
+      '</div>'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">'+
+        '<label class="fl" style="font-size:10px">Veículo</label>'+
+        '<select class="fs" id="lr-f-vei" style="font-size:12px">'+veiOpts+'</select>'+
+      '</div>'+
+      '<div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">'+
+        '<div style="display:flex;flex-direction:column;gap:3px">'+
+          '<label class="fl" style="font-size:10px">Data (de)</label>'+
+          '<input type="date" class="fi" id="lr-f-ini" style="width:125px;font-size:11px;padding:4px 7px">'+
+        '</div>'+
+        '<div style="display:flex;flex-direction:column;gap:3px">'+
+          '<label class="fl" style="font-size:10px">Data (até)</label>'+
+          '<input type="date" class="fi" id="lr-f-fim" style="width:125px;font-size:11px;padding:4px 7px">'+
+        '</div>'+
+      '</div>'+
+      '<button class="btn btn-p" onclick="lrGerar()" style="height:34px;padding:0 18px;font-weight:700;align-self:flex-end">⚡ Gerar</button>'+
+    '</div>'+
+  '</div>'+
+
+  // ── Resultado ─────────────────────────────────────────────────────────────
+  '<div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">'+
+    '<div id="lr-totais" style="display:none;flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>'+
+    '<div id="lr-count"  style="display:none;flex-shrink:0;font-size:11px;color:var(--txt3);margin-bottom:4px"></div>'+
+    '<div id="lr-empty"  style="flex:1;display:flex;align-items:center;justify-content:center;color:var(--txt3)">'+
+      '<div style="text-align:center"><div style="font-size:42px;margin-bottom:10px">📒</div>'+
+        '<div style="font-size:13px;font-weight:600;margin-bottom:5px">Livro Razão</div>'+
+        '<div style="font-size:12px">Selecione os filtros e clique em <strong>⚡ Gerar</strong></div></div></div>'+
+    '<div id="lr-table-wrap" style="display:none;flex:1;min-height:0;overflow:auto;border:1px solid var(--bdr);border-radius:8px;background:var(--sur)">'+
+      '<table id="lr-table" style="border-collapse:collapse;font-size:11px;white-space:nowrap;width:max-content;min-width:100%">'+
+        '<thead id="lr-thead" style="position:sticky;top:0;z-index:5">'+
+          '<tr style="background:var(--sur2)">'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr);position:sticky;left:0;background:var(--sur2);z-index:6">Data</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">D/C</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">Conta Contábil</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">N.Conta</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr);text-align:right">Débito (D)</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr);text-align:right">Crédito (C)</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">Subtipo</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">Histórico</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">Origem</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">Placa</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr)">Cliente</th>'+
+            '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr)">N.Lançamento</th>'+
+          '</tr>'+
+        '</thead>'+
+        '<tbody id="lr-tbody"></tbody>'+
+      '</table>'+
+    '</div>'+
+  '</div>'+
+  '</div>';
+}
+
+async function lrGerar() {
+  const btn = document.querySelector('[onclick="lrGerar()"]');
+  if (btn) { btn.disabled=true; btn.textContent='⟳ Gerando...'; }
+
+  const params = new URLSearchParams();
+  const conta  = document.getElementById('lr-f-conta')?.value  || '';
+  const origem = document.getElementById('lr-f-origem')?.value || '';
+  const cli    = document.getElementById('lr-f-cli')?.value    || '';
+  const vei    = document.getElementById('lr-f-vei')?.value    || '';
+  const ini    = document.getElementById('lr-f-ini')?.value    || '';
+  const fim    = document.getElementById('lr-f-fim')?.value    || '';
+  if (conta)  params.set('id_conta',   conta);
+  if (origem) params.set('origem',     origem);
+  if (cli)    params.set('id_cliente', cli);
+  if (vei)    params.set('id_veiculo', vei);
+  if (ini)    params.set('dt_ini',     ini);
+  if (fim)    params.set('dt_fim',     fim);
+
+  const qs = params.toString();
+  const d  = await api('/livro_razao'+(qs?'?'+qs:''));
+  _LR.rows = d.rows || [];
+
+  if (btn) { btn.disabled=false; btn.textContent='⚡ Gerar'; }
+
+  const emptyEl  = document.getElementById('lr-empty');
+  const tableEl  = document.getElementById('lr-table-wrap');
+  const totaisEl = document.getElementById('lr-totais');
+  const countEl  = document.getElementById('lr-count');
+  const hasData  = _LR.rows.length > 0;
+
+  if (emptyEl)  emptyEl.style.display  = hasData ? 'none' : 'flex';
+  if (tableEl)  tableEl.style.display  = hasData ? 'block' : 'none';
+  if (totaisEl) totaisEl.style.display = 'flex';
+  if (countEl)  countEl.style.display  = 'block';
+
+  document.getElementById('lr-btn-csv').style.display = hasData ? 'inline-flex' : 'none';
+  document.getElementById('lr-btn-imp').style.display = hasData ? 'inline-flex' : 'none';
+
+  // Totalizadores
+  const td = d.total_debito  || 0;
+  const tc = d.total_credito || 0;
+  if (totaisEl) totaisEl.innerHTML =
+    lrCard('D Total',  'R$ '+fmt(td), 'var(--dng)')  +
+    lrCard('C Total',  'R$ '+fmt(tc), 'var(--acc)')  +
+    lrCard('Saldo',    'R$ '+fmt(Math.abs(tc-td)), tc>=td?'var(--acc)':'var(--dng)') +
+    lrCard('Registros', _LR.rows.length, 'var(--txt)');
+
+  if (countEl) countEl.textContent = hasData
+    ? _LR.rows.length+' partida(s) encontrada(s)'
+    : '⚠️ Nenhuma partida encontrada com os filtros selecionados';
+
+  if (hasData) lrRenderTabela(_LR.rows);
+}
+
+function lrCard(label, val, color) {
+  return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:10px 14px;min-width:100px;flex:1">'+
+    '<div style="font-size:16px;font-weight:700;color:'+color+'">'+val+'</div>'+
+    '<div style="font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px">'+label+'</div>'+
+    '</div>';
+}
+
+function lrLimpar() {
+  ['lr-f-conta','lr-f-origem','lr-f-cli','lr-f-vei','lr-f-ini','lr-f-fim'].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.value='';
+  });
+  _LR.rows=[];
+  const els = ['lr-empty','lr-table-wrap','lr-totais','lr-count'];
+  document.getElementById('lr-empty').style.display='flex';
+  document.getElementById('lr-table-wrap').style.display='none';
+  document.getElementById('lr-totais').style.display='none';
+  document.getElementById('lr-count').style.display='none';
+  document.getElementById('lr-btn-csv').style.display='none';
+  document.getElementById('lr-btn-imp').style.display='none';
+}
+
+function lrRenderTabela(rows) {
+  const tbody = document.getElementById('lr-tbody');
+  if (!tbody) return;
+  const TD = 'padding:5px 10px;border-bottom:1px solid var(--bdr);border-right:1px solid var(--bdr);';
+  tbody.innerHTML = rows.map((r,i) => {
+    const bg = i%2===0?'':'background:var(--sur2)';
+    const isD = r.DC==='D';
+    const dcBadge = isD
+      ? '<span style="background:rgba(229,57,53,.12);color:var(--dng);padding:2px 8px;border-radius:6px;font-weight:700;font-size:10px">D</span>'
+      : '<span style="background:rgba(0,217,148,.12);color:var(--acc);padding:2px 8px;border-radius:6px;font-weight:700;font-size:10px">C</span>';
+    const conta = r.ContaContabil || r.NomeContaDB || r.conta_nome || '—';
+    const nconta= r.NConta || '—';
+    return '<tr>'+
+      `<td style="${TD}${bg};position:sticky;left:0;background:${i%2===0?'var(--sur)':'var(--sur2)'}">${fmtD(r.Data)}</td>`+
+      `<td style="${TD}${bg};text-align:center">${dcBadge}</td>`+
+      `<td style="${TD}${bg};max-width:220px;overflow:hidden;text-overflow:ellipsis">${conta}</td>`+
+      `<td style="${TD}${bg};font-family:monospace;font-size:10px;color:var(--acc2)">${nconta}</td>`+
+      `<td style="${TD}${bg};text-align:right;color:var(--dng);font-weight:${isD?'600':'400'}">${isD?fmt(r.Valor):'—'}</td>`+
+      `<td style="${TD}${bg};text-align:right;color:var(--acc);font-weight:${!isD?'600':'400'}">${!isD?fmt(r.Valor):'—'}</td>`+
+      `<td style="${TD}${bg}"><span style="background:var(--sur3);padding:2px 7px;border-radius:6px;font-size:10px">${r.SubTipo||'—'}</span></td>`+
+      `<td style="${TD}${bg};max-width:240px;overflow:hidden;text-overflow:ellipsis" title="${r.Historico||''}">${r.Historico||'—'}</td>`+
+      `<td style="${TD}${bg}"><span style="font-size:10px;color:var(--txt3)">${r.Origem||'—'}</span></td>`+
+      `<td style="${TD}${bg}"><code style="background:rgba(0,217,148,.08);color:var(--acc);padding:1px 6px;border-radius:4px;font-size:10px">${r.Placa||'—'}</code></td>`+
+      `<td style="${TD}${bg};max-width:160px;overflow:hidden;text-overflow:ellipsis">${r.NomeCliente||'—'}</td>`+
+      `<td style="${TD}${bg};font-family:monospace;font-size:10px;color:var(--txt3)">${r.NLancamento||'—'}</td>`+
+    '</tr>';
+  }).join('');
+}
+
+function lrImprimir() {
+  const tbody = document.getElementById('lr-tbody');
+  const thead = document.getElementById('lr-thead');
+  if (!tbody) return;
+  const w = window.open('','_blank');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
+    <title>Livro Razão — RentGest Pro</title>
+    <style>body{font-family:Arial,sans-serif;font-size:9px;margin:15px}h2{font-size:13px;margin-bottom:6px}
+    table{border-collapse:collapse;width:100%;font-size:8px}
+    th{background:#1B3A6B;color:#fff;padding:5px 7px;text-align:left;white-space:nowrap}
+    td{padding:4px 7px;border-bottom:1px solid #eee;white-space:nowrap}
+    tr:nth-child(even) td{background:#f9f9f9}
+    @media print{@page{size:landscape;margin:8mm}}</style></head><body>
+    <h2>📒 Livro Razão — RentGest Pro</h2>
+    <p style="font-size:9px;color:#666">Gerado em ${new Date().toLocaleString('pt-BR')} | ${_LR.rows.length} partidas</p>
+    <table><thead>${thead.innerHTML}</thead><tbody>${tbody.innerHTML}</tbody></table>
+    </body></html>`);
+  w.document.close(); w.focus(); setTimeout(()=>w.print(),500);
+}
+
+async function lrExportar() {
+  const tbody = document.getElementById('lr-tbody');
+  const thead = document.getElementById('lr-thead');
+  if (!tbody) return toast('Nenhum dado','er');
+  const headers = [...thead.querySelectorAll('th')].map(th=>'"'+th.textContent.trim()+'"');
+  const rows    = [...tbody.querySelectorAll('tr')].map(tr=>
+    [...tr.querySelectorAll('td')].map(td=>'"'+(td.textContent.trim().replace(/"/g,'""'))+'"'));
+  const csv = '\uFEFF'+[headers.join(';'),...rows.map(r=>r.join(';'))].join('\r\n');
+  const blob = new Blob([csv],{type:'text/csv;charset=utf-8'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href=url; a.download='livro_razao_'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast('CSV exportado');
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NOTA DE DÉBITO
+// ═══════════════════════════════════════════════════════════════════════════
+
+// SMTP config (persistido no localStorage do browser)
+async function historico_locacoes() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-s btn-sm" id="hl-btn-xls" onclick="hlExportarXLSX()" style="display:none">📥 Exportar CSV</button>' +
+    '<button class="btn btn-s btn-sm" id="hl-btn-imp" onclick="hlImprimir()" style="display:none">🖨 Imprimir</button>';
+
+  document.getElementById('content').innerHTML =
+    '<div class="ld"><div class="sp"></div>Carregando filtros...</div>';
+
+  const meta = await api('/historico_locacoes?meta_only=1');
+  _HL.rows     = [];
+  _HL.clientes = meta.clientes || [];
+  _HL.placas   = meta.placas   || [];
+
+  hlRenderPage();
+}
+
+function hlRenderPage() {
+  const cliOpts = '<option value="">Todos os clientes</option>' +
+    _HL.clientes.map(c=>'<option value="'+c.ID+'">'+c.Razao+'</option>').join('');
+  const placaOpts = '<option value="">Todas as placas</option>' +
+    _HL.placas.map(p=>'<option value="'+p+'">'+p+'</option>').join('');
+
+  document.getElementById('content').innerHTML =
+  '<div style="display:flex;flex-direction:column;height:calc(100vh - 64px);overflow:hidden">' +
+
+  // ── Filtros ───────────────────────────────────────────────────────────────
+  '<div style="flex-shrink:0;background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:12px 16px;margin:0 0 10px">' +
+    '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between">'+
+      '<span>🔍 FILTROS <span style="font-weight:400;color:var(--txt3)">(todos opcionais — vazio = considera todos)</span></span>'+
+      '<div style="display:flex;gap:6px">'+
+        '<button class="btn btn-s btn-sm" onclick="hlToggleColunas()" style="font-size:11px">⚙️ Colunas</button>'+
+        '<button class="btn btn-s btn-sm" onclick="hlLimpar()" style="font-size:11px">✕ Limpar</button>'+
+      '</div>'+
+    '</div>'+
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:150px">'+
+        '<label class="fl" style="font-size:10px">Cliente</label>'+
+        '<select class="fs" id="hl-f-cli" style="font-size:12px">'+cliOpts+'</select>'+
+      '</div>'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px">'+
+        '<label class="fl" style="font-size:10px">Placa</label>'+
+        '<select class="fs" id="hl-f-placa" style="font-size:12px">'+placaOpts+'</select>'+
+      '</div>'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:100px">'+
+        '<label class="fl" style="font-size:10px">Status</label>'+
+        '<select class="fs" id="hl-f-status" style="font-size:12px">'+
+          '<option value="">Todos</option>'+
+          '<option value="Ativo">🟢 Ativos</option>'+
+          '<option value="Encerrado">🔴 Encerrados</option>'+
+        '</select>'+
+      '</div>'+
+      '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:100px">'+
+        '<label class="fl" style="font-size:10px">Tipo Locação</label>'+
+        '<select class="fs" id="hl-f-tipo" style="font-size:12px">'+
+          '<option value="">Todos</option>'+
+          '<option value="Diaria">Diária</option>'+
+          '<option value="Semanal">Semanal</option>'+
+          '<option value="Quinzenal">Quinzenal</option>'+
+          '<option value="Mensal">Mensal</option>'+
+        '</select>'+
+      '</div>'+
+      '<div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">'+
+        '<div style="display:flex;flex-direction:column;gap:3px">'+
+          '<label class="fl" style="font-size:10px">Início (de)</label>'+
+          '<input type="date" class="fi" id="hl-f-ini" style="width:125px;font-size:11px;padding:4px 7px">'+
+        '</div>'+
+        '<div style="display:flex;flex-direction:column;gap:3px">'+
+          '<label class="fl" style="font-size:10px">Início (até)</label>'+
+          '<input type="date" class="fi" id="hl-f-fim" style="width:125px;font-size:11px;padding:4px 7px">'+
+        '</div>'+
+      '</div>'+
+      '<button class="btn btn-p" onclick="hlGerar()" style="white-space:nowrap;padding:0 18px;height:34px;font-weight:700;align-self:flex-end">⚡ Gerar Relatório</button>'+
+    '</div>'+
+
+    // ── Seletor de colunas (dropdown inline) ──────────────────────────────
+    '<div id="hl-col-panel" style="display:none;margin-top:10px;border-top:1px solid var(--bdr);padding-top:10px">'+
+      '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">Colunas visíveis:</div>'+
+      hlColPanelHtml()+
+    '</div>'+
+  '</div>'+
+
+  // ── Resultado ─────────────────────────────────────────────────────────────
+  '<div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">'+
+    '<div id="hl-cards" style="display:none;flex-shrink:0;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div>'+
+    '<div id="hl-count" style="flex-shrink:0;font-size:11px;color:var(--txt3);margin-bottom:4px;display:none"></div>'+
+    '<div id="hl-empty" style="flex:1;display:flex;align-items:center;justify-content:center;color:var(--txt3)">'+
+      '<div style="text-align:center">'+
+        '<div style="font-size:42px;margin-bottom:10px">📊</div>'+
+        '<div style="font-size:13px;font-weight:600;margin-bottom:5px">Aguardando geração</div>'+
+        '<div style="font-size:12px">Selecione os filtros e clique em <strong>⚡ Gerar Relatório</strong></div>'+
+      '</div>'+
+    '</div>'+
+    '<div id="hl-table-wrap" style="display:none;flex:1;min-height:0;overflow:auto;border:1px solid var(--bdr);border-radius:8px;background:var(--sur)">'+
+      '<table id="hl-table" style="border-collapse:collapse;font-size:11px;white-space:nowrap;width:max-content;min-width:100%">'+
+        '<thead id="hl-thead" style="position:sticky;top:0;z-index:5"></thead>'+
+        '<tbody id="hl-tbody"></tbody>'+
+      '</table>'+
+    '</div>'+
+  '</div>'+
+  '</div>';
+}
+
+function hlColPanelHtml() {
+  const groups = [...new Set(HL_COLS.map(c=>c.group))];
+  return '<div style="display:flex;flex-wrap:wrap;gap:14px">'+
+    groups.map(g=>{
+      const cols = HL_COLS.filter(c=>c.group===g);
+      return '<div>'+
+        '<div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--txt3);margin-bottom:4px;font-weight:700">'+g+'</div>'+
+        cols.map(c=>
+          '<label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:11px;margin-bottom:3px">'+
+          '<input type="checkbox" id="hlc-'+c.id+'" '+((_HL.colunas.has(c.id))?'checked':'')+
+          ' onchange="hlToggleCol(\''+c.id+'\',this.checked)"> '+c.label+'</label>'
+        ).join('')+
+      '</div>';
+    }).join('')+
+  '</div>'+
+  '<div style="display:flex;gap:8px;margin-top:8px">'+
+    '<button class="btn btn-s btn-sm" onclick="hlColsReset()" style="font-size:10px">↺ Padrão</button>'+
+    '<button class="btn btn-s btn-sm" onclick="hlColsAll(true)" style="font-size:10px">✓ Todas</button>'+
+    '<button class="btn btn-s btn-sm" onclick="hlColsAll(false)" style="font-size:10px">✗ Nenhuma</button>'+
+  '</div>';
+}
+
+function hlToggleColunas() {
+  const p = document.getElementById('hl-col-panel');
+  if (p) p.style.display = p.style.display==='none' ? 'block' : 'none';
+}
+
+function hlToggleCol(id, checked) {
+  if (checked) _HL.colunas.add(id); else _HL.colunas.delete(id);
+  if (_HL.rows.length) { hlBuildHead(); hlRenderTabela(_HL.rows); }
+}
+
+function hlColsReset() {
+  _HL.colunas = new Set(HL_COLS.filter(c=>c.def).map(c=>c.id));
+  HL_COLS.forEach(c=>{const el=document.getElementById('hlc-'+c.id);if(el)el.checked=c.def;});
+  if (_HL.rows.length) { hlBuildHead(); hlRenderTabela(_HL.rows); }
+}
+
+function hlColsAll(val) {
+  _HL.colunas = val ? new Set(HL_COLS.map(c=>c.id)) : new Set();
+  HL_COLS.forEach(c=>{const el=document.getElementById('hlc-'+c.id);if(el)el.checked=val;});
+  if (_HL.rows.length) { hlBuildHead(); hlRenderTabela(_HL.rows); }
+}
+
+function hlBuildHead() {
+  const thead = document.getElementById('hl-thead');
+  if (!thead) return;
+  const visCols = HL_COLS.filter(c=>_HL.colunas.has(c.id));
+  const TH = (label, extra='') =>
+    '<th style="padding:7px 10px;border-bottom:2px solid var(--bdr);border-right:1px solid var(--bdr);background:var(--sur2);font-weight:700;'+extra+'">'+label+'</th>';
+  thead.innerHTML = '<tr>'+
+    TH('Nº Contrato','position:sticky;left:0;z-index:6;background:var(--sur2)')+
+    visCols.filter(c=>c.id!=='ncontrato').map(c=>TH(c.label)).join('')+
+  '</tr>';
+}
+
+async function hlGerar() {
+  const btn = document.querySelector('[onclick="hlGerar()"]');
+  if (btn) { btn.disabled=true; btn.textContent='⟳ Gerando...'; }
+
+  // All filters optional — empty = all
+  const cli    = document.getElementById('hl-f-cli')?.value    || '';
+  const placa  = document.getElementById('hl-f-placa')?.value  || '';
+  const status = document.getElementById('hl-f-status')?.value || '';
+  const tipo   = document.getElementById('hl-f-tipo')?.value   || '';
+  const dtIni  = document.getElementById('hl-f-ini')?.value    || '';
+  const dtFim  = document.getElementById('hl-f-fim')?.value    || '';
+
+  const params = new URLSearchParams();
+  if (cli)    params.set('cliente_id', cli);
+  if (placa)  params.set('placa', placa);
+  if (status) params.set('status', status);
+  if (dtIni)  params.set('dt_ini', dtIni);
+  if (dtFim)  params.set('dt_fim', dtFim);
+
+  const qs = params.toString();
+  const d  = await api('/historico_locacoes'+(qs?'?'+qs:''));
+
+  let rows = d.rows || [];
+  if (tipo) rows = rows.filter(r=>r.TipoAluguel===tipo);
+  _HL.rows = rows;
+
+  if (btn) { btn.disabled=false; btn.textContent='⚡ Gerar Relatório'; }
+
+  const emptyEl = document.getElementById('hl-empty');
+  const tableEl = document.getElementById('hl-table-wrap');
+  const cardsEl = document.getElementById('hl-cards');
+  const countEl = document.getElementById('hl-count');
+  const xlsBtn  = document.getElementById('hl-btn-xls');
+  const impBtn  = document.getElementById('hl-btn-imp');
+
+  const hasData = rows.length > 0;
+  if (emptyEl) emptyEl.style.display = hasData ? 'none' : 'flex';
+  if (tableEl) tableEl.style.display = hasData ? 'block' : 'none';
+  if (cardsEl) { cardsEl.style.display='flex'; }
+  if (countEl) countEl.style.display = 'block';
+  if (xlsBtn)  xlsBtn.style.display  = hasData ? 'inline-flex' : 'none';
+  if (impBtn)  impBtn.style.display   = hasData ? 'inline-flex' : 'none';
+
+  hlRenderCards(rows);
+  if (hasData) { hlBuildHead(); hlRenderTabela(rows); }
+
+  if (countEl) countEl.textContent = hasData
+    ? rows.length + ' registro(s) encontrado(s)'
+    : '⚠️ Nenhum contrato encontrado com os filtros selecionados';
+}
+
+function hlLimpar() {
+  ['hl-f-cli','hl-f-placa','hl-f-status','hl-f-tipo','hl-f-ini','hl-f-fim'].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.value='';
+  });
+}
+
+function hlRenderCards(rows) {
+  const el = document.getElementById('hl-cards');
+  if (!el) return;
+  if (!rows.length) { el.innerHTML=''; return; }
+  const card=(icon,label,val,color)=>
+    '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:10px 14px;min-width:100px;flex:1">'+
+    '<div style="font-size:18px;margin-bottom:3px">'+icon+'</div>'+
+    '<div style="font-size:16px;font-weight:700;color:'+color+'">'+val+'</div>'+
+    '<div style="font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px">'+label+'</div>'+
+    '</div>';
+  const tot=rows.length,atv=rows.filter(r=>r.StatusContrato==='Ativo').length,
+    enc=rows.filter(r=>r.StatusContrato==='Encerrado').length,
+    veiU=new Set(rows.map(r=>r.Placa).filter(Boolean)).size,
+    cliU=new Set(rows.map(r=>r.ID_Cliente).filter(Boolean)).size,
+    vlrC=rows.reduce((s,r)=>s+(r.VlrTotalContratado||0),0),
+    vlrR=rows.reduce((s,r)=>s+(r.VlrTotalRecebido||0),0),
+    vlrP=rows.reduce((s,r)=>s+(r.VlrTotalPendente||0),0);
+  el.innerHTML=
+    card('📋','Contratos',tot,'var(--txt)')+
+    card('🟢','Ativos',atv,'var(--acc)')+
+    card('🔴','Encerrados',enc,'var(--dng)')+
+    card('🚗','Veículos',veiU,'var(--acc2)')+
+    card('👤','Clientes',cliU,'#7c4dff')+
+    card('💰','Contratado','R$ '+fmt(vlrC),'var(--acc)')+
+    card('✅','Recebido','R$ '+fmt(vlrR),'var(--acc2)')+
+    card('⏳','Pendente','R$ '+fmt(vlrP),'#f9a825');
+}
+
+function hlRenderTabela(rows) {
+  const tbody = document.getElementById('hl-tbody');
+  if (!tbody) return;
+  if (!rows.length) {
+    tbody.innerHTML='<tr><td style="padding:20px;text-align:center;color:var(--txt3)">Nenhum registro</td></tr>';
+    return;
+  }
+  const vis = HL_COLS.filter(c=>_HL.colunas.has(c.id));
+  const isVis = id => _HL.colunas.has(id);
+  const TDSTYLE = 'padding:5px 10px;border-bottom:1px solid var(--bdr);border-right:1px solid var(--bdr);';
+  const kmRod = r => {
+    const a=parseFloat(r.KmEntradaVei||r.KmEntrega||0), b=parseFloat(r.KmSaidaVei||r.KmDevolucao||0);
+    return (b>a&&b>0) ? (b-a) : null;
+  };
+
+  tbody.innerHTML = rows.map((r,idx) => {
+    const bg = idx%2===0?'':'background:var(--sur2)';
+    const st = r.StatusContrato==='Ativo'
+      ? '<span style="background:rgba(0,217,148,.15);color:var(--acc);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700">Ativo</span>'
+      : '<span style="background:rgba(229,57,53,.12);color:var(--dng);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700">Encerrado</span>';
+    const km = kmRod(r);
+    // Always show Nº Contrato (sticky first column)
+    let row = '<td style="'+TDSTYLE+bg+';position:sticky;left:0;background:'+(idx%2===0?'var(--sur)':'var(--sur2)')+'"><strong>'+(r.NContratoAluguel||'CA-'+r.ID)+'</strong></td>';
+    if(isVis('status'))   row+='<td style="'+TDSTYLE+bg+'">'+st+'</td>';
+    if(isVis('cliente'))  row+='<td style="'+TDSTYLE+bg+';white-space:nowrap"><strong>'+(r.NomeCliente||'—')+'</strong></td>';
+    if(isVis('cpfcnpj'))  row+='<td style="'+TDSTYLE+bg+';font-family:monospace;font-size:10px">'+(r.CPFCNPJCliente||'—')+'</td>';
+    if(isVis('tel'))      row+='<td style="'+TDSTYLE+bg+'">'+(r.CelCliente||r.TelCliente||'—')+'</td>';
+    if(isVis('cidade'))   row+='<td style="'+TDSTYLE+bg+'">'+(r.CidadeCliente||'—')+(r.EstadoCliente?'/'+r.EstadoCliente:'')+'</td>';
+    if(isVis('placa'))    row+='<td style="'+TDSTYLE+bg+'"><code style="background:rgba(0,217,148,.1);color:var(--acc);padding:2px 7px;border-radius:4px;font-weight:700">'+(r.Placa||'—')+'</code></td>';
+    if(isVis('veiculo'))  row+='<td style="'+TDSTYLE+bg+';white-space:nowrap">'+(r.Marca||'')+' '+(r.Modelo||'—')+'</td>';
+    if(isVis('tipovei'))  row+='<td style="'+TDSTYLE+bg+'">'+(r.TipoVeiculo||'—')+'</td>';
+    if(isVis('ano'))      row+='<td style="'+TDSTYLE+bg+'">'+(r.AnoModelo||r.AnoFab||'—')+'</td>';
+    if(isVis('cor'))      row+='<td style="'+TDSTYLE+bg+'">'+(r.Cor||'—')+'</td>';
+    if(isVis('chassi'))   row+='<td style="'+TDSTYLE+bg+';font-family:monospace;font-size:10px;color:var(--txt3)">'+(r.Chassis||'—')+'</td>';
+    if(isVis('segmento')) row+='<td style="'+TDSTYLE+bg+'">'+(r.Segmento||'—')+'</td>';
+    if(isVis('tipocloc')) row+='<td style="'+TDSTYLE+bg+'"><span style="background:rgba(0,217,148,.1);color:var(--acc2);padding:2px 7px;border-radius:8px;font-size:10px">'+(r.TipoAluguel||'—')+'</span></td>';
+    if(isVis('plano'))    row+='<td style="'+TDSTYLE+bg+'">'+(r.PlanoAluguelNome||'—')+'</td>';
+    if(isVis('protecao')) row+='<td style="'+TDSTYLE+bg+'">'+(r.PlanoProtecaoNome||'—')+'</td>';
+    if(isVis('periodos')) row+='<td style="'+TDSTYLE+bg+';text-align:center">'+(r.QtdePeriodos||'—')+'</td>';
+    if(isVis('dtinicio')) row+='<td style="'+TDSTYLE+bg+';white-space:nowrap">'+fmtD(r.DataInicio)+'</td>';
+    if(isVis('dtentrega'))row+='<td style="'+TDSTYLE+bg+';white-space:nowrap">'+(r.DtHrEntrega?fmtD(r.DtHrEntrega.slice(0,10)):'—')+'</td>';
+    if(isVis('dtprevdev'))row+='<td style="'+TDSTYLE+bg+';white-space:nowrap">'+(r.DtHrDevolucaoPrev?fmtD(r.DtHrDevolucaoPrev.slice(0,10)):'—')+'</td>';
+    if(isVis('dtdevreal'))row+='<td style="'+TDSTYLE+bg+';white-space:nowrap;color:'+(r.DtHrDevolucaoReal?'var(--acc2)':'var(--txt3)'+'">'+(r.DtHrDevolucaoReal?fmtD(r.DtHrDevolucaoReal.slice(0,10)):'—'))+'</td>';
+    if(isVis('kmentrada'))row+='<td style="'+TDSTYLE+bg+';text-align:right">'+(r.KmEntradaVei?parseInt(r.KmEntradaVei).toLocaleString('pt-BR'):'—')+'</td>';
+    if(isVis('kmsaida'))  row+='<td style="'+TDSTYLE+bg+';text-align:right">'+(r.KmSaidaVei?parseInt(r.KmSaidaVei).toLocaleString('pt-BR'):'—')+'</td>';
+    if(isVis('kmrodado')) row+='<td style="'+TDSTYLE+bg+';text-align:right;font-weight:700;color:'+(km!==null?'var(--acc2)':'var(--txt3)')+'">'+
+      (km!==null?km.toLocaleString('pt-BR'):'—')+'</td>';
+    if(isVis('franquiakm'))row+='<td style="'+TDSTYLE+bg+';text-align:right">'+(r.FranquiaKm?parseInt(r.FranquiaKm).toLocaleString('pt-BR'):'—')+'</td>';
+    if(isVis('vlrplano')) row+='<td style="'+TDSTYLE+bg+';text-align:right;color:var(--acc2)">'+(r.VlrPlanoAluguel?fmt(r.VlrPlanoAluguel):'—')+'</td>';
+    if(isVis('vlrprot'))  row+='<td style="'+TDSTYLE+bg+';text-align:right;color:#7c4dff">'+(r.VlrProtecao?fmt(r.VlrProtecao):'—')+'</td>';
+    if(isVis('vlrserv'))  row+='<td style="'+TDSTYLE+bg+';text-align:right;color:#f9a825">'+(r.VlrTaxaServico?fmt(r.VlrTaxaServico):'—')+'</td>';
+    if(isVis('vlrper'))   row+='<td style="'+TDSTYLE+bg+';text-align:right;font-weight:600">'+fmt(r.VlrPeriodo||0)+'</td>';
+    if(isVis('vlrcont'))  row+='<td style="'+TDSTYLE+bg+';text-align:right">'+fmt(r.VlrTotalContratado||0)+'</td>';
+    if(isVis('vlrrec'))   row+='<td style="'+TDSTYLE+bg+';text-align:right;color:var(--acc)">'+fmt(r.VlrTotalRecebido||0)+'</td>';
+    if(isVis('vlrpend'))  row+='<td style="'+TDSTYLE+bg+';text-align:right;color:'+(parseFloat(r.VlrTotalPendente||0)>0?'var(--dng)':'var(--txt3)')+'">'+fmt(r.VlrTotalPendente||0)+'</td>';
+    if(isVis('parctot'))  row+='<td style="'+TDSTYLE+bg+';text-align:center">'+(r.TotalParcelas||0)+'</td>';
+    if(isVis('parcrec'))  row+='<td style="'+TDSTYLE+bg+';text-align:center;color:var(--acc)">'+(r.ParcelasRecebidas||0)+'</td>';
+    if(isVis('parcab'))   row+='<td style="'+TDSTYLE+bg+';text-align:center;color:#f9a825">'+(r.ParcelasAbertas||0)+'</td>';
+    if(isVis('parccan'))  row+='<td style="'+TDSTYLE+bg+';text-align:center;color:var(--txt3)">'+(r.ParcelasCanceladas||0)+'</td>';
+    if(isVis('motivo'))   row+='<td style="'+TDSTYLE+bg+';font-size:10px;color:var(--txt3);max-width:180px;overflow:hidden;text-overflow:ellipsis" title="'+(r.MotivoEncerramento||'')+'">'+(r.MotivoEncerramento||'—')+'</td>';
+    if(isVis('obs'))      row+='<td style="'+TDSTYLE+bg+';font-size:10px;color:var(--txt3);max-width:180px;overflow:hidden;text-overflow:ellipsis" title="'+(r.Observacao||'')+'">'+(r.Observacao||'—')+'</td>';
+    return '<tr>'+row+'</tr>';
+  }).join('');
+}
+
+function hlImprimir() {
+  const tbody = document.getElementById('hl-tbody');
+  const thead = document.getElementById('hl-thead');
+  if (!tbody || !thead) return;
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
+    <title>Histórico de Locações — RentGest Pro</title>
+    <style>
+      body{font-family:Arial,sans-serif;font-size:9px;margin:15px}
+      h2{font-size:13px;margin-bottom:6px} .sub{font-size:9px;color:#666;margin-bottom:14px}
+      table{border-collapse:collapse;width:100%;font-size:8px}
+      th{background:#1B4F3A;color:#fff;padding:5px 7px;text-align:left;white-space:nowrap;border-right:1px solid #145c30}
+      td{padding:4px 7px;border-bottom:1px solid #eee;white-space:nowrap;border-right:1px solid #f0f0f0}
+      tr:nth-child(even) td{background:#f9f9f9}
+      @media print{@page{size:landscape;margin:8mm}}
+    </style></head><body>
+    <h2>📊 Histórico de Locações — RentGest Pro</h2>
+    <div class="sub">Gerado em ${new Date().toLocaleString('pt-BR')} | ${_HL.rows.length} registro(s)</div>
+    <table><thead>${thead.innerHTML}</thead><tbody>${tbody.innerHTML}</tbody></table>
+    </body></html>`);
+  w.document.close(); w.focus(); setTimeout(()=>{ w.print(); }, 500);
+}
+
+async function hlExportarXLSX() {
+  const tbody = document.getElementById('hl-tbody');
+  const thead = document.getElementById('hl-thead');
+  if (!tbody || !thead) return toast('Nenhum dado para exportar', 'er');
+  const headers = [...thead.querySelectorAll('th')].map(th=>'"'+th.textContent.trim()+'"');
+  const dataRows = [...tbody.querySelectorAll('tr')].map(tr=>
+    [...tr.querySelectorAll('td')].map(td=>'"'+(td.textContent.trim().replace(/"/g,'""'))+'"')
+  );
+  const csv = '\uFEFF' + [headers.join(';'), ...dataRows.map(r=>r.join(';'))].join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href=url; a.download='historico_locacoes_'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast('Arquivo CSV exportado');
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+// RELATÓRIO DE FROTA
+// ══════════════════════════════════════════════════════════════════════════════
+let _RF = { tipo:'extrato_veiculo', meta:{}, rows:[], totais:{} };
+
+const RF_TIPOS = [
+  { id:'extrato_veiculo',  label:'🚗 Extrato por Veículo',       desc:'Créditos e débitos de cada placa' },
+  { id:'contas_pagar',     label:'📤 Contas a Pagar',            desc:'Parcelas e obrigações a pagar' },
+  { id:'contas_receber',   label:'📥 Contas a Receber',          desc:'Alugueis e receitas a receber' },
+  { id:'fluxo_caixa',      label:'💰 Fluxo de Caixa',           desc:'Todos os movimentos do caixa/banco' },
+  { id:'financiamentos',   label:'🏦 Resumo Financiamentos',     desc:'Amortização por veículo e contrato' },
+];
+
+async function relatorio_frota() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-s btn-sm" id="rf-btn-xls" onclick="rfExportarXLSX()" style="display:none">📥 Exportar Excel</button>' +
+    '<button class="btn btn-s btn-sm" id="rf-btn-imp" onclick="rfImprimir()" style="display:none">🖨 Imprimir</button>';
+
+  document.getElementById('content').innerHTML = '<div class="ld"><div class="sp"></div>Carregando filtros...</div>';
+  try {
+    const meta = await fetch('/api/relatorios?tipo=meta');
+    if (!meta.ok) throw new Error('HTTP ' + meta.status);
+    _RF.meta = await meta.json();
+  } catch(e) {
+    document.getElementById('content').innerHTML =
+      '<div class="fa"><div class="empty"><div class="ei">⚠️</div>' +
+      '<p>Erro ao carregar os filtros do relatório</p>' +
+      '<p style="font-size:12px;color:var(--txt3)">Verifique se o servidor foi reiniciado com a versão atualizada do app.py</p>' +
+      '<p style="font-size:11px;color:var(--txt3)">' + e.message + '</p></div></div>';
+    return;
+  }
+  _RF.rows = []; _RF.totais = {};
+  rfRenderPage();
+}
+
+function rfRenderPage() {
+  const m = _RF.meta;
+  const fmtOpt = (arr, valFn, lblFn, sel, placeholder) =>
+    `<option value="">${placeholder}</option>` +
+    (arr||[]).map(x => `<option value="${valFn(x)}"${valFn(x)===sel?' selected':''}>${lblFn(x)}</option>`).join('');
+
+  // Tabs de tipo
+  const tabs = RF_TIPOS.map(t =>
+    `<button onclick="rfSetTipo('${t.id}')" style="padding:7px 14px;border-radius:6px;border:none;cursor:pointer;font-size:12px;font-weight:600;
+      background:${_RF.tipo===t.id?'var(--acc)':'var(--sur2)'};color:${_RF.tipo===t.id?'#fff':'var(--txt2)'};
+      transition:all .15s" title="${t.desc}">${t.label}</button>`
+  ).join('');
+
+  // Filtros comuns (tipo veículo, segmento, modelo, placa)
+  const filtrosVeiculo = `
+    <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">
+      <label class="fl" style="font-size:10px">Tipo de Veículo</label>
+      <select class="fs" id="rf-f-tipovei" style="font-size:12px">
+        ${fmtOpt(m.tipos_veiculo||[], x=>x, x=>x, '', 'Todos os tipos')}
+      </select>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">
+      <label class="fl" style="font-size:10px">Segmento ★</label>
+      <select class="fs" id="rf-f-segmento" style="font-size:12px">
+        ${fmtOpt(m.segmentos||[], x=>x, x=>x, '', 'Todos os segmentos')}
+      </select>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:160px">
+      <label class="fl" style="font-size:10px">Modelo</label>
+      <select class="fs" id="rf-f-modelo" style="font-size:12px">
+        ${fmtOpt(m.modelos||[], x=>x, x=>x, '', 'Todos os modelos')}
+      </select>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:100px">
+      <label class="fl" style="font-size:10px">Placa</label>
+      <select class="fs" id="rf-f-placa" style="font-size:12px">
+        ${fmtOpt(m.placas||[], x=>x, x=>x, '', 'Todas as placas')}
+      </select>
+    </div>`;
+
+  // Filtros extras por tipo
+  let filtrosExtras = `
+    <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px">
+      <label class="fl" style="font-size:10px">Data Início</label>
+      <input class="fi" id="rf-f-dtini" type="date" style="font-size:12px">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px">
+      <label class="fl" style="font-size:10px">Data Fim</label>
+      <input class="fi" id="rf-f-dtfim" type="date" style="font-size:12px">
+    </div>`;
+
+  if (_RF.tipo === 'contas_pagar' || _RF.tipo === 'contas_receber') {
+    filtrosExtras += `
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">
+        <label class="fl" style="font-size:10px">Situação</label>
+        <select class="fs" id="rf-f-situacao" style="font-size:12px">
+          <option value="">Todas</option>
+          <option value="Aberta">Aberta</option>
+          <option value="Paga">Paga</option>
+          <option value="Parcial">Parcial</option>
+        </select>
+      </div>`;
+  }
+  if (_RF.tipo === 'contas_pagar') {
+    filtrosExtras += `
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:140px">
+        <label class="fl" style="font-size:10px">Origem</label>
+        <select class="fs" id="rf-f-origem" style="font-size:12px">
+          <option value="">Todas as origens</option>
+          <option value="Compra Veículo">Compra Veículo</option>
+          <option value="Financiamento">Financiamento</option>
+          <option value="Manual">Manual</option>
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:140px">
+        <label class="fl" style="font-size:10px">Contrato</label>
+        <select class="fs" id="rf-f-contrato" style="font-size:12px">
+          ${fmtOpt(m.contratos||[], x=>x.ID, x=>x.NContrato+' — '+x.Banco, '', 'Todos os contratos')}
+        </select>
+      </div>`;
+  }
+  if (_RF.tipo === 'contas_receber') {
+    filtrosExtras += `
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:150px">
+        <label class="fl" style="font-size:10px">Cliente</label>
+        <select class="fs" id="rf-f-cliente" style="font-size:12px">
+          ${fmtOpt(m.clientes||[], x=>x.ID, x=>x.Razao, '', 'Todos os clientes')}
+        </select>
+      </div>`;
+  }
+    if (_RF.tipo === 'fluxo_caixa') {
+    filtrosExtras += `
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">
+        <label class="fl" style="font-size:10px">Tipo Mov.</label>
+        <select class="fs" id="rf-f-tipomov" style="font-size:12px">
+          <option value="">Receita + Despesa</option>
+          <option value="Receita">Receita</option>
+          <option value="Despesa">Despesa</option>
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:140px">
+        <label class="fl" style="font-size:10px">Portador / Conta</label>
+        <select class="fs" id="rf-f-portador" style="font-size:12px">
+          ${fmtOpt(m.portadores||[], x=>x.ID, x=>x.Portador, '', 'Todos os portadores')}
+        </select>
+      </div>`;
+  }
+  if (_RF.tipo === 'financiamentos') {
+    filtrosExtras += `
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:140px">
+        <label class="fl" style="font-size:10px">Contrato</label>
+        <select class="fs" id="rf-f-contrato" style="font-size:12px">
+          ${fmtOpt(m.contratos||[], x=>x.ID, x=>x.NContrato+' — '+x.Banco, '', 'Todos os contratos')}
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:100px">
+        <label class="fl" style="font-size:10px">Status Contrato</label>
+        <select class="fs" id="rf-f-situacao" style="font-size:12px">
+          <option value="">Todos</option>
+          <option value="Ativo">Ativo</option>
+          <option value="Quitado">Quitado</option>
+          <option value="Cancelado">Cancelado</option>
+        </select>
+      </div>`;
+  }
+
+  document.getElementById('content').innerHTML = `
+    <div style="display:flex;flex-direction:column;height:calc(100vh - 64px);overflow:hidden">
+
+      <!-- Tipo de relatório -->
+      <div style="flex-shrink:0;background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:10px 14px;margin:0 0 8px">
+        <div style="font-size:10px;font-weight:700;color:var(--txt3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">Tipo de Relatório</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${tabs}</div>
+      </div>
+
+      <!-- Filtros -->
+      <div style="flex-shrink:0;background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:10px 14px;margin:0 0 8px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <span style="font-size:11px;font-weight:700;color:var(--txt2)">🔍 FILTROS <span style="font-weight:400;color:var(--txt3)">(todos opcionais)</span></span>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-p btn-sm" onclick="rfGerar()" style="font-weight:700">⚡ Gerar Relatório</button>
+            <button class="btn btn-s btn-sm" onclick="rfLimpar()" style="font-size:11px">✕ Limpar</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+          ${filtrosVeiculo}${filtrosExtras}
+        </div>
+      </div>
+
+      <!-- Resultado -->
+      <div id="rf-resultado" style="flex:1;overflow:auto;background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:12px 14px">
+        <div style="text-align:center;padding:40px;color:var(--txt3)">
+          <div style="font-size:36px;margin-bottom:8px">📊</div>
+          <div>Selecione os filtros e clique em <strong>⚡ Gerar Relatório</strong></div>
+        </div>
+      </div>
+    </div>`;
+
+  // DRE: injecta painel após HTML existir no DOM
+  if (_RF.tipo === 'dre_faturamento') {
+    setTimeout(() => {
+      const el = document.getElementById('rf-resultado');
+      if (el) el.innerHTML = rfDrePanel();
+    }, 0);
+  }
+}
+
+function rfSetTipo(tipo) {
+  _RF.tipo = tipo; _RF.rows = []; _RF.totais = {};
+  // DRE: inject panel immediately when switching to DRE tab
+  if (tipo === 'dre_faturamento') {
+    rfRenderPage();
+    return;
+  }
+  rfRenderPage();
+}
+
+function rfLimpar() {
+  ['rf-f-tipovei','rf-f-segmento','rf-f-modelo','rf-f-placa',
+   'rf-f-dtini','rf-f-dtfim','rf-f-situacao','rf-f-origem','rf-f-contrato',
+   'rf-f-cliente','rf-f-tipomov','rf-f-portador'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
+function rfVal(id) { return document.getElementById(id)?.value || ''; }
+
+async function rfGerar() {
+  const btn = document.querySelector('[onclick="rfGerar()"]');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando...'; }
+
+  const params = new URLSearchParams({
+    tipo:         _RF.tipo,
+    tipo_veiculo: rfVal('rf-f-tipovei'),
+    segmento:     rfVal('rf-f-segmento'),
+    modelo:       rfVal('rf-f-modelo'),
+    placa:        rfVal('rf-f-placa'),
+    dt_ini:       rfVal('rf-f-dtini'),
+    dt_fim:       rfVal('rf-f-dtfim'),
+    situacao:     rfVal('rf-f-situacao'),
+    origem:       rfVal('rf-f-origem'),
+    contrato_id:  rfVal('rf-f-contrato'),
+    cliente_id:   rfVal('rf-f-cliente'),
+    tipo_mov:     rfVal('rf-f-tipomov'),
+    portador:     rfVal('rf-f-portador'),
+  });
+
+  const d = await api('/relatorios?' + params.toString());
+
+  if (btn) { btn.disabled = false; btn.textContent = '⚡ Gerar Relatório'; }
+  if (d.error) { toast(d.error, 'er'); return; }
+
+  _RF.rows = d.rows || [];
+  _RF.totais = d.totais || {};
+
+  const xls = document.getElementById('rf-btn-xls');
+  const imp = document.getElementById('rf-btn-imp');
+  if (xls) xls.style.display = _RF.rows.length ? '' : 'none';
+  if (imp) imp.style.display = _RF.rows.length ? '' : 'none';
+
+  rfRenderResultado();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DRE — FATURAMENTO MENSAL
+// ═══════════════════════════════════════════════════════════════════════════════
+
+let _DRE = { mes: new Date().toISOString().slice(0,7), visao:'competencia', segmento:'', data:null };
+
+function rfDrePanel(){
+  const hoje = new Date().toISOString().slice(0,7);
+  return `<div style="max-width:900px">
+    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;padding:14px;background:var(--sur);border:0.5px solid var(--bdr);border-radius:10px">
+      <div class="fgp" style="flex:0 0 auto">
+        <label class="fl">Mês de referência</label>
+        <input class="fi" type="month" id="dre-mes" value="${_DRE.mes||hoje}" style="width:160px"
+          oninput="_DRE.mes=this.value">
+      </div>
+      <div class="fgp" style="flex:0 0 auto">
+        <label class="fl">Visão</label>
+        <select class="fi" id="dre-visao" style="width:180px" onchange="_DRE.visao=this.value">
+          <option value="competencia"${_DRE.visao==='competencia'?' selected':''}>📅 Competência (vencimento)</option>
+          <option value="caixa"${_DRE.visao==='caixa'?' selected':''}>💰 Caixa (recebimento)</option>
+        </select>
+      </div>
+      <div class="fgp" style="flex:0 0 auto">
+        <label class="fl">Segmento</label>
+        <select class="fi" id="dre-seg" style="width:180px" onchange="_DRE.segmento=this.value">
+          <option value="">Todos os segmentos</option>
+          ${(_RF.meta.segmentos||[]).map(s=>`<option value="${s}"${_DRE.segmento===s?' selected':''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div style="display:flex;gap:6px;align-items:flex-end;padding-top:14px">
+        <button class="btn btn-p" onclick="dreGerar()">⚡ Gerar</button>
+        <button class="btn btn-s" onclick="dreExportar()" id="dre-btn-xls" style="display:none">📥 Excel</button>
+      </div>
+    </div>
+    <div id="dre-body"><div style="text-align:center;padding:40px;color:var(--txt3)">
+      <div style="font-size:36px">📊</div>
+      <p>Selecione o mês e clique em Gerar</p>
+    </div></div>
+  </div>`;
+}
+
+async function dreGerar(){
+  const mes     = document.getElementById('dre-mes')?.value  || _DRE.mes;
+  const visao   = document.getElementById('dre-visao')?.value|| _DRE.visao;
+  const segmento= document.getElementById('dre-seg')?.value  || '';
+  _DRE.mes = mes; _DRE.visao = visao; _DRE.segmento = segmento;
+
+  const btn = document.querySelector('[onclick="dreGerar()"]');
+  if(btn){btn.disabled=true;btn.textContent='⏳ Gerando...';}
+
+  const params = new URLSearchParams({mes, visao, segmento});
+  const d = await api('/relatorio/dre?' + params.toString());
+
+  if(btn){btn.disabled=false;btn.textContent='⚡ Gerar';}
+  if(!d || d.error){ toast(d?.error||'Erro','er'); return; }
+
+  _DRE.data = d;
+  const xls = document.getElementById('dre-btn-xls');
+  if(xls) xls.style.display='';
+  dreRender(d);
+}
+
+function dreRender(d){
+  const body = document.getElementById('dre-body');
+  if(!body) return;
+  const fmt  = v => (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fmtD = s => s?new Date(s+'T00:00:00').toLocaleDateString('pt-BR'):'—';
+  const fmtP = (v,t) => t>0?`${((v/t)*100).toFixed(1)}%`:'—';
+  const visaoLabel = d.visao==='competencia'?'📅 Competência':'💰 Caixa';
+  const [yy,mm] = d.mes.split('-');
+  const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  const mesLabel = `${meses[parseInt(mm)-1]}/${yy}`;
+
+  const segs  = Object.keys(d.sintetico).sort();
+  const total = d.total_geral;
+
+  // ── Sintético ────────────────────────────────────────────────────────────
+  const todasTipos = [...new Set(segs.flatMap(s=>Object.keys(d.sintetico[s])))];
+
+  let sinHtml = `
+  <div style="margin-bottom:20px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <div style="font-size:13px;font-weight:700">Sintético — ${mesLabel} <span style="font-size:11px;color:var(--txt3);font-weight:400">${visaoLabel}</span></div>
+      <div style="font-size:12px;color:var(--txt3)">Total geral: <strong style="color:var(--acc);font-size:14px">R$ ${fmt(total)}</strong></div>
+    </div>
+    <div style="overflow-x:auto">
+    <table class="tbl">
+      <thead><tr>
+        <th>Tipo de Receita</th>
+        ${segs.map(s=>`<th style="text-align:right">${s}</th>`).join('')}
+        <th style="text-align:right">Total</th>
+        <th style="text-align:right">%</th>
+      </tr></thead>
+      <tbody>
+      ${todasTipos.map(tipo=>{
+        const vals = segs.map(s=>d.sintetico[s][tipo]||0);
+        const tot  = vals.reduce((a,b)=>a+b,0);
+        if(tot===0) return '';
+        return`<tr>
+          <td>${tipo}</td>
+          ${vals.map(v=>v?`<td style="text-align:right">R$ ${fmt(v)}</td>`:`<td style="text-align:right;color:var(--txt3)">—</td>`).join('')}
+          <td style="text-align:right;font-weight:600">R$ ${fmt(tot)}</td>
+          <td style="text-align:right;color:var(--txt3)">${fmtP(tot,total)}</td>
+        </tr>`;
+      }).join('')}
+      </tbody>
+      <tfoot><tr style="font-weight:700;background:var(--bg2)">
+        <td>TOTAL</td>
+        ${segs.map(s=>{
+          const tot=Object.values(d.sintetico[s]).reduce((a,b)=>a+b,0);
+          return`<td style="text-align:right">R$ ${fmt(tot)}</td>`;
+        }).join('')}
+        <td style="text-align:right;color:var(--acc)">R$ ${fmt(total)}</td>
+        <td style="text-align:right">100%</td>
+      </tr></tfoot>
+    </table>
+    </div>
+  </div>`;
+
+  // ── KPI cards ─────────────────────────────────────────────────────────────
+  const kpiHtml = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px">
+    <div style="background:var(--sur);border:0.5px solid var(--bdr);border-radius:10px;padding:12px;border-left:3px solid var(--acc)">
+      <div style="font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Total Faturamento</div>
+      <div style="font-size:16px;font-weight:700;color:var(--acc)">R$ ${fmt(total)}</div>
+      <div style="font-size:10px;color:var(--txt3)">${mesLabel} · ${visaoLabel}</div>
+    </div>
+    ${segs.map(s=>{
+      const tot=Object.values(d.sintetico[s]).reduce((a,b)=>a+b,0);
+      return`<div style="background:var(--sur);border:0.5px solid var(--bdr);border-radius:10px;padding:12px">
+        <div style="font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">${s}</div>
+        <div style="font-size:14px;font-weight:700">R$ ${fmt(tot)}</div>
+        <div style="font-size:10px;color:var(--txt3)">${fmtP(tot,total)}</div>
+      </div>`;
+    }).join('')}
+  </div>`;
+
+  // ── Analítico — Aluguel ───────────────────────────────────────────────────
+  const ar = d.analitico.aluguel || [];
+  let arHtml = '';
+  if(ar.length){
+    arHtml = `
+    <div style="margin-bottom:20px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px">Analítico — Receitas de Locação (${ar.length} parcelas)</div>
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr>
+          <th>Segmento</th><th>Placa</th><th>Modelo</th><th>Cliente</th>
+          <th>Vencimento</th><th>Recebimento</th><th>Status</th>
+          <th style="text-align:right">Plano</th>
+          <th style="text-align:right">Proteção</th>
+          <th style="text-align:right">Serviço</th>
+          <th style="text-align:right">KM Adic.</th>
+          <th style="text-align:right">Outros</th>
+          <th style="text-align:right">Total</th>
+        </tr></thead>
+        <tbody>
+        ${ar.map(r=>{
+          const outros=(r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0);
+          const tot=(r.VlrPlano||0)+(r.VlrProtecao||0)+(r.VlrTaxaServico||0)+(r.VlrKmAdicional||0)+outros;
+          const stBadge=r.Status==='Quitado'||r.Status==='Recebido'?
+            `<span class="badge badge-ok">${r.Status}</span>`:
+            `<span class="badge badge-warn">${r.Status}</span>`;
+          return`<tr>
+            <td><span class="badge badge-blue" style="font-size:10px">${r.Segmento||'—'}</span></td>
+            <td><strong>${r.Placa||'—'}</strong></td>
+            <td style="font-size:11px">${r.Modelo||'—'}</td>
+            <td style="font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.NomeCliente||''}">${r.NomeCliente||'—'}</td>
+            <td style="white-space:nowrap">${fmtD(r.Vencimento)}</td>
+            <td style="white-space:nowrap">${fmtD(r.Recebimento)}</td>
+            <td>${stBadge}</td>
+            <td style="text-align:right">${r.VlrPlano?'R$ '+fmt(r.VlrPlano):'—'}</td>
+            <td style="text-align:right">${r.VlrProtecao?'R$ '+fmt(r.VlrProtecao):'—'}</td>
+            <td style="text-align:right">${r.VlrTaxaServico?'R$ '+fmt(r.VlrTaxaServico):'—'}</td>
+            <td style="text-align:right">${r.VlrKmAdicional?'R$ '+fmt(r.VlrKmAdicional):'—'}</td>
+            <td style="text-align:right">${outros?'R$ '+fmt(outros):'—'}</td>
+            <td style="text-align:right;font-weight:600">R$ ${fmt(tot)}</td>
+          </tr>`;
+        }).join('')}
+        </tbody>
+        <tfoot><tr style="font-weight:700;background:var(--bg2)">
+          <td colspan="7">TOTAL LOCAÇÃO</td>
+          <td style="text-align:right">R$ ${fmt(ar.reduce((s,r)=>s+(r.VlrPlano||0),0))}</td>
+          <td style="text-align:right">R$ ${fmt(ar.reduce((s,r)=>s+(r.VlrProtecao||0),0))}</td>
+          <td style="text-align:right">R$ ${fmt(ar.reduce((s,r)=>s+(r.VlrTaxaServico||0),0))}</td>
+          <td style="text-align:right">R$ ${fmt(ar.reduce((s,r)=>s+(r.VlrKmAdicional||0),0))}</td>
+          <td style="text-align:right">R$ ${fmt(ar.reduce((s,r)=>{const o=(r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0);return s+o;},0))}</td>
+          <td style="text-align:right;color:var(--acc)">R$ ${fmt(ar.reduce((s,r)=>{return s+(r.VlrPlano||0)+(r.VlrProtecao||0)+(r.VlrTaxaServico||0)+(r.VlrKmAdicional||0)+(r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0);},0))}</td>
+        </tr></tfoot>
+      </table>
+      </div>
+    </div>`;
+  }
+
+  // ── Analítico — Outras receitas (CR + Manual) ─────────────────────────────
+  const cr   = d.analitico.cr     || [];
+  const mv   = d.analitico.manual || [];
+  let outrosHtml = '';
+  if(cr.length || mv.length){
+    const allOutros = [
+      ...cr.map(r=>({...r, _tipo:'CR', Descricao:r.Descricao, TipoStr:r.Origem||'C/Receber', Valor: d.visao==='caixa'?(r.VlrRecebido||0):(r.Valor||0)})),
+      ...mv.map(r=>({...r, _tipo:'MV', Descricao:r.Descricao, TipoStr:r.Origem||'Receita', Valor:r.Valor||0, Segmento:'Outros'})),
+    ];
+    outrosHtml = `
+    <div style="margin-bottom:20px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px">Analítico — Outras Receitas (${allOutros.length} lançamentos)</div>
+      <div style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr>
+          <th>Tipo</th><th>Segmento</th><th>Placa</th><th>Cliente</th>
+          <th>Descrição</th><th>Vencimento</th><th>Recebimento</th><th>Status</th>
+          <th style="text-align:right">Valor</th>
+        </tr></thead>
+        <tbody>
+        ${allOutros.map(r=>`<tr>
+          <td><span class="badge badge-gray">${r.TipoStr}</span></td>
+          <td style="font-size:11px">${r.Segmento||'—'}</td>
+          <td>${r.Placa||'—'}</td>
+          <td style="font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.NomeCliente||'—'}</td>
+          <td style="font-size:11px">${r.Descricao||'—'}</td>
+          <td style="white-space:nowrap">${fmtD(r.Vencimento)}</td>
+          <td style="white-space:nowrap">${fmtD(r.Recebimento)}</td>
+          <td><span class="badge ${r.Status==='Quitado'||r.Status==='Recebido'?'badge-ok':'badge-warn'}">${r.Status||'—'}</span></td>
+          <td style="text-align:right;font-weight:600">R$ ${fmt(r.Valor)}</td>
+        </tr>`).join('')}
+        </tbody>
+        <tfoot><tr style="font-weight:700;background:var(--bg2)">
+          <td colspan="8">TOTAL OUTRAS RECEITAS</td>
+          <td style="text-align:right;color:var(--acc)">R$ ${fmt(allOutros.reduce((s,r)=>s+r.Valor,0))}</td>
+        </tr></tfoot>
+      </table>
+      </div>
+    </div>`;
+  }
+
+  body.innerHTML = kpiHtml + sinHtml + arHtml + outrosHtml;
+}
+
+async function dreExportar(){
+  if(!_DRE.data) return;
+  const d = _DRE.data;
+  const fmt = v => (v||0).toFixed(2);
+  const fmtD = s => s ? new Date(s+'T00:00:00').toLocaleDateString('pt-BR') : '';
+
+  let rows = [];
+  rows.push(['DRE Faturamento', d.mes, d.visao==='competencia'?'Competência':'Caixa']);
+  rows.push([]);
+  rows.push(['SINTÉTICO']);
+
+  const segs = Object.keys(d.sintetico).sort();
+  rows.push(['Tipo de Receita', ...segs, 'Total']);
+
+  const tipos = [...new Set(segs.flatMap(s=>Object.keys(d.sintetico[s])))];
+  tipos.forEach(tipo => {
+    const vals = segs.map(s => d.sintetico[s][tipo]||0);
+    const tot  = vals.reduce((a,b)=>a+b, 0);
+    if(tot > 0) rows.push([tipo, ...vals.map(fmt), fmt(tot)]);
+  });
+  rows.push(['TOTAL', ...segs.map(s=>fmt(Object.values(d.sintetico[s]).reduce((a,b)=>a+b,0))), fmt(d.total_geral)]);
+  rows.push([]);
+
+  if(d.analitico.aluguel?.length){
+    rows.push(['ANALÍTICO LOCAÇÃO']);
+    rows.push(['Segmento','Placa','Modelo','Cliente','Vencimento','Recebimento','Status','Plano','Proteção','Serviço','KM Adic.','Outros','Total']);
+    d.analitico.aluguel.forEach(r => {
+      const outros = (r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0);
+      const tot    = (r.VlrPlano||0)+(r.VlrProtecao||0)+(r.VlrTaxaServico||0)+(r.VlrKmAdicional||0)+outros;
+      rows.push([r.Segmento,r.Placa,r.Modelo,r.NomeCliente,fmtD(r.Vencimento),fmtD(r.Recebimento),r.Status,
+                 fmt(r.VlrPlano),fmt(r.VlrProtecao),fmt(r.VlrTaxaServico),fmt(r.VlrKmAdicional),fmt(outros),fmt(tot)]);
+    });
+    rows.push([]);
+  }
+
+  const outros = [
+    ...(d.analitico.cr||[]).map(r=>({...r, Valor: d.visao==='caixa'?(r.VlrRecebido||0):(r.Valor||0), TipoStr: r.Origem||'C/Receber'})),
+    ...(d.analitico.manual||[]).map(r=>({...r, TipoStr: r.Origem||'Manual', Segmento:'Outros'}))
+  ];
+  if(outros.length){
+    rows.push(['ANALÍTICO OUTRAS RECEITAS']);
+    rows.push(['Tipo','Segmento','Placa','Cliente','Descrição','Vencimento','Recebimento','Status','Valor']);
+    outros.forEach(r => rows.push([r.TipoStr,r.Segmento||'',r.Placa||'',r.NomeCliente||'',
+                                    r.Descricao||'',fmtD(r.Vencimento),fmtD(r.Recebimento),r.Status||'',fmt(r.Valor)]));
+  }
+
+  // Build CSV safely — no literal newlines inside strings
+  const csv = '\uFEFF' + rows.map(row =>
+    row.map(cell => {
+      const s = String(cell||'');
+      return s.includes(';') || s.includes('"') ? '"' + s.replace(/"/g,'""') + '"' : s;
+    }).join(';')
+  ).join('\r\n');
+
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `DRE_${d.mes}_${d.visao}.csv`;
+  a.click();
+}
+
+
+function rfRenderResultado() {
+  const el = document.getElementById('rf-resultado');
+  if (!el) return;
+  const rows = _RF.rows; const t = _RF.totais;
+  const fmt2 = v => (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const fmtD = s => s ? new Date(s+'T00:00:00').toLocaleDateString('pt-BR') : '—';
+
+  if (!rows.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--txt3)"><div style="font-size:36px">📭</div><p>Nenhum registro encontrado com os filtros selecionados</p></div>';
+    return;
+  }
+
+  // KPI bar
+  const kpiBar = rfKpiBar(t);
+
+  // Table definition per type
+  let thead = '', tbody = '';
+
+  if (_RF.tipo === 'extrato_veiculo') {
+    thead = '<tr><th>Data</th><th>Placa</th><th>Tipo Veículo</th><th>Segmento</th><th>Modelo</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th style="text-align:right">Valor</th></tr>';
+    tbody = rows.map(r => `<tr>
+      <td>${fmtD(r.DataMovimento)}</td>
+      <td><strong>${r.Placa||'—'}</strong></td>
+      <td>${r.TipoVeiculo||'—'}</td>
+      <td>${r.Segmento||'—'}</td>
+      <td style="font-size:11px">${r.Modelo||'—'}</td>
+      <td><span style="font-size:10px;padding:2px 6px;border-radius:4px;background:${r.Tipo==='Receita'?'rgba(0,217,148,.12)':'rgba(255,80,80,.1)'};color:${r.Tipo==='Receita'?'var(--acc)':'var(--dng)'}">${r.Tipo}</span></td>
+      <td style="font-size:11px">${r.SubTipo||r.Origem||'—'}</td>
+      <td style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.Descricao||''}">${r.Descricao||'—'}</td>
+      <td style="text-align:right;font-weight:600;color:${r.Tipo==='Receita'?'var(--acc)':'var(--dng)'}">R$ ${fmt2(r.Valor)}</td>
+    </tr>`).join('');
+  } else if (_RF.tipo === 'contas_pagar') {
+    thead = '<tr><th>Vencimento</th><th>Placa</th><th>Tipo</th><th>Segmento</th><th>Modelo</th><th>Descrição</th><th>Origem</th><th>Contrato</th><th style="text-align:right">Valor</th><th style="text-align:right">Pago</th><th>Situação</th></tr>';
+    tbody = rows.map(r => `<tr>
+      <td style="color:${r.Situacao==='Aberta'&&r.Vencimento<new Date().toISOString().slice(0,10)?'var(--dng)':'inherit'}">${fmtD(r.Vencimento)}</td>
+      <td><strong>${r.Placa||'—'}</strong></td>
+      <td>${r.TipoVeiculo||'—'}</td>
+      <td>${r.Segmento||'—'}</td>
+      <td style="font-size:11px">${r.Modelo||'—'}</td>
+      <td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.Descricao||''}">${r.Descricao||'—'}</td>
+      <td style="font-size:11px">${r.Origem||'—'}</td>
+      <td style="font-size:11px">${r.NContrato||'—'}</td>
+      <td style="text-align:right">R$ ${fmt2(r.Valor)}</td>
+      <td style="text-align:right;color:var(--acc2)">R$ ${fmt2(r.ValorPago)}</td>
+      <td><span style="font-size:10px;padding:2px 6px;border-radius:4px;background:${r.Situacao==='Paga'?'rgba(0,217,148,.12)':'rgba(255,193,7,.1)'};color:${r.Situacao==='Paga'?'var(--acc)':'#f9a825'}">${r.Situacao}</span></td>
+    </tr>`).join('');
+  } else if (_RF.tipo === 'contas_receber') {
+    thead = '<tr><th>Vencimento</th><th>Placa</th><th>Tipo</th><th>Segmento</th><th>Modelo</th><th>Cliente</th><th>Descrição</th><th style="text-align:right">Valor</th><th style="text-align:right">Recebido</th><th>Situação</th></tr>';
+    tbody = rows.map(r => `<tr>
+      <td>${fmtD(r.Vencimento)}</td>
+      <td><strong>${r.Placa||'—'}</strong></td>
+      <td>${r.TipoVeiculo||'—'}</td>
+      <td>${r.Segmento||'—'}</td>
+      <td style="font-size:11px">${r.Modelo||'—'}</td>
+      <td style="font-size:11px">${r.NomeCliente||'—'}</td>
+      <td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.Descricao||'—'}</td>
+      <td style="text-align:right">R$ ${fmt2(r.Valor)}</td>
+      <td style="text-align:right;color:var(--acc2)">R$ ${fmt2(r.ValorPago)}</td>
+      <td><span style="font-size:10px;padding:2px 6px;border-radius:4px;background:${r.Situacao==='Recebida'?'rgba(0,217,148,.12)':'rgba(255,193,7,.1)'};color:${r.Situacao==='Recebida'?'var(--acc)':'#f9a825'}">${r.Situacao}</span></td>
+    </tr>`).join('');
+  } else if (_RF.tipo === 'fluxo_caixa') {
+    thead = '<tr><th>Data</th><th>NLançamento</th><th>Placa</th><th>Tipo</th><th>Segmento</th><th>Portador</th><th>Tipo Mov.</th><th>Categoria</th><th>Descrição</th><th style="text-align:right">Valor</th><th style="text-align:right">Saldo Acum.</th></tr>';
+    tbody = rows.map(r => `<tr>
+      <td>${fmtD(r.DataMovimento)}</td>
+      <td style="font-size:10px;color:var(--txt3)">${r.NLancamento||'—'}</td>
+      <td><strong>${r.Placa||'—'}</strong></td>
+      <td>${r.TipoVeiculo||'—'}</td>
+      <td>${r.Segmento||'—'}</td>
+      <td style="font-size:11px">${r.NomePortador||'—'}</td>
+      <td><span style="font-size:10px;padding:2px 6px;border-radius:4px;background:${r.Tipo==='Receita'?'rgba(0,217,148,.12)':'rgba(255,80,80,.1)'};color:${r.Tipo==='Receita'?'var(--acc)':'var(--dng)'}">${r.Tipo}</span></td>
+      <td style="font-size:11px">${r.SubTipo||r.Origem||'—'}</td>
+      <td style="font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.Descricao||'—'}</td>
+      <td style="text-align:right;font-weight:600;color:${r.Tipo==='Receita'?'var(--acc)':'var(--dng)'}">R$ ${fmt2(r.Valor)}</td>
+      <td style="text-align:right;font-weight:700;color:${(r.saldo_acum||0)>=0?'var(--acc)':'var(--dng)'}">R$ ${fmt2(r.saldo_acum)}</td>
+    </tr>`).join('');
+  } else if (_RF.tipo === 'financiamentos') {
+    thead = '<tr><th>Placa</th><th>Tipo</th><th>Segmento</th><th>Modelo</th><th>Contrato</th><th>Banco</th><th>Taxa a.a.</th><th style="text-align:right">ValorNF</th><th style="text-align:right">Total Fin.</th><th style="text-align:right">Total Pago</th><th style="text-align:right">Em Aberto</th><th style="text-align:right">% Amort.</th><th>Parc. Pagas</th></tr>';
+    tbody = rows.map(r => `<tr>
+      <td><strong>${r.Placa||'—'}</strong></td>
+      <td>${r.TipoVeiculo||'—'}</td>
+      <td>${r.Segmento||'—'}</td>
+      <td style="font-size:11px">${r.Modelo||'—'}</td>
+      <td style="font-size:11px">${r.NContrato||'—'}</td>
+      <td style="font-size:11px">${r.Banco||'—'}</td>
+      <td style="text-align:right">${(r.JurosEfetivos||0).toFixed(2)}%</td>
+      <td style="text-align:right">R$ ${fmt2(r.ValorNF)}</td>
+      <td style="text-align:right">R$ ${fmt2(r.TotalFinanciado)}</td>
+      <td style="text-align:right;color:var(--acc2)">R$ ${fmt2(r.TotalPago)}</td>
+      <td style="text-align:right;color:var(--dng)">R$ ${fmt2(r.TotalAberto)}</td>
+      <td style="text-align:right;font-weight:700;color:${(r.PctAmortizado||0)>=50?'var(--acc)':'#f9a825'}">${(r.PctAmortizado||0).toFixed(1)}%</td>
+      <td style="text-align:center">${r.ParcelasPagas||0}/${r.TotalParcelas||0}</td>
+    </tr>`).join('');
+  }
+
+  el.innerHTML = kpiBar + `<div class="ovf"><table style="font-size:12px"><thead>${thead}</thead><tbody id="rf-tbody">${tbody}</tbody></table></div>`;
+}
+
+function rfKpiBar(t) {
+  if (!t || !Object.keys(t).length) return '';
+  const fmt2 = v => (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+  const items = Object.entries(t)
+    .filter(([k]) => k !== 'qtd')
+    .map(([k, v]) => {
+      const labels = {
+        total_receita:'Total Receitas', total_despesa:'Total Despesas', saldo:'Saldo',
+        saldo_final:'Saldo Final', total_aberto:'Total Aberto', total_pago:'Total Pago',
+        total_geral:'Total Geral', total_recebido:'Recebido', total_financiado:'Total Financiado',
+        total_credito:'Total Créditos', total_debito:'Total Débitos', custo_compra:'Custo Compra',
+      };
+      const isNeg = k.includes('despesa')||k.includes('debito')||(k==='saldo'&&v<0)||(k==='saldo_final'&&v<0);
+      const cor = isNeg ? 'var(--dng)' : 'var(--acc)';
+      return `<div style="background:var(--sur3);border:1px solid var(--bor);border-radius:8px;padding:8px 12px;min-width:130px">
+        <div style="font-size:10px;color:var(--txt3);margin-bottom:3px">${labels[k]||k}</div>
+        <div style="font-size:13px;font-weight:700;color:${cor}">R$ ${fmt2(v)}</div>
+      </div>`;
+    });
+  const qtd = t.qtd ? `<div style="background:var(--sur3);border:1px solid var(--bor);border-radius:8px;padding:8px 12px;min-width:80px"><div style="font-size:10px;color:var(--txt3);margin-bottom:3px">Registros</div><div style="font-size:13px;font-weight:700">${t.qtd}</div></div>` : '';
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">${qtd}${items.join('')}</div>`;
+}
+
+function rfExportarXLSX() {
+  if (!_RF.rows.length) return toast('Nenhum dado para exportar','er');
+
+  // Build headers and rows based on type
+  const colMap = {
+    extrato_veiculo: [
+      ['DataMovimento','Data'],['Placa','Placa'],['TipoVeiculo','Tipo Veículo'],
+      ['Segmento','Segmento'],['Modelo','Modelo'],['Tipo','Tipo'],
+      ['SubTipo','Categoria'],['Descricao','Descrição'],['Valor','Valor (R$)']
+    ],
+    contas_pagar: [
+      ['Vencimento','Vencimento'],['Pagamento','Pagamento'],['Placa','Placa'],
+      ['TipoVeiculo','Tipo Veículo'],['Segmento','Segmento'],['Modelo','Modelo'],
+      ['Descricao','Descrição'],['Origem','Origem'],['NContrato','Contrato'],
+      ['Valor','Valor (R$)'],['ValorPago','Pago (R$)'],['Situacao','Situação']
+    ],
+    contas_receber: [
+      ['Vencimento','Vencimento'],['Pagamento','Pagamento'],['Placa','Placa'],
+      ['TipoVeiculo','Tipo Veículo'],['Segmento','Segmento'],['Modelo','Modelo'],
+      ['NomeCliente','Cliente'],['Descricao','Descrição'],
+      ['Valor','Valor (R$)'],['ValorPago','Recebido (R$)'],['Situacao','Situação']
+    ],
+    fluxo_caixa: [
+      ['DataMovimento','Data'],['NLancamento','Lançamento'],['Placa','Placa'],
+      ['TipoVeiculo','Tipo Veículo'],['Segmento','Segmento'],['NomePortador','Portador'],
+      ['Tipo','Tipo'],['SubTipo','Categoria'],['Descricao','Descrição'],
+      ['Valor','Valor (R$)'],['saldo_acum','Saldo Acum. (R$)']
+    ],
+    financiamentos: [
+      ['Placa','Placa'],['TipoVeiculo','Tipo Veículo'],['Segmento','Segmento'],
+      ['Modelo','Modelo'],['NContrato','Contrato'],['Banco','Banco'],
+      ['JurosEfetivos','Taxa a.a. (%)'],['ValorNF','ValorNF (R$)'],
+      ['TotalFinanciado','Total Fin. (R$)'],['TotalPago','Total Pago (R$)'],
+      ['TotalAberto','Em Aberto (R$)'],['PctAmortizado','% Amortizado'],
+      ['ParcelasPagas','Parc. Pagas'],['TotalParcelas','Total Parcelas']
+    ],
+  };
+
+  const cols = colMap[_RF.tipo] || Object.keys(_RF.rows[0]).map(k=>[k,k]);
+  const wsData = [cols.map(c=>c[1])]; // header row
+  _RF.rows.forEach(r => wsData.push(cols.map(([k]) => r[k] ?? '')));
+
+  const ws  = XLSX.utils.aoa_to_sheet(wsData);
+  const wb  = XLSX.utils.book_new();
+  const tipoLabel = RF_TIPOS.find(t=>t.id===_RF.tipo)?.label || _RF.tipo;
+  XLSX.utils.book_append_sheet(wb, ws, tipoLabel.replace(/[^\w ]/g,'').trim().slice(0,31));
+
+  // Summary sheet
+  const t = _RF.totais;
+  const fmt2 = v => (v||0).toFixed(2);
+  const sumData = [['Indicador','Valor']];
+  const labels = {
+    qtd:'Registros', total_receita:'Total Receitas (R$)', total_despesa:'Total Despesas (R$)',
+    saldo:'Saldo (R$)', saldo_final:'Saldo Final (R$)', total_aberto:'Total Aberto (R$)',
+    total_pago:'Total Pago (R$)', total_geral:'Total Geral (R$)', total_recebido:'Total Recebido (R$)',
+    total_financiado:'Total Financiado (R$)', total_credito:'Total Créditos (R$)',
+    total_debito:'Total Débitos (R$)',
+  };
+  Object.entries(t).forEach(([k,v]) => sumData.push([labels[k]||k, k==='qtd'?v:parseFloat(fmt2(v))]));
+  sumData.push(['',''], ['Filtros aplicados','']);
+  sumData.push(['Tipo Veículo', rfVal('rf-f-tipovei')||'Todos']);
+  sumData.push(['Segmento',    rfVal('rf-f-segmento')||'Todos']);
+  sumData.push(['Modelo',      rfVal('rf-f-modelo')||'Todos']);
+  sumData.push(['Placa',       rfVal('rf-f-placa')||'Todas']);
+  sumData.push(['Período',     (rfVal('rf-f-dtini')||'início') + ' → ' + (rfVal('rf-f-dtfim')||'fim')]);
+  sumData.push(['Gerado em',   new Date().toLocaleString('pt-BR')]);
+
+  const wsSum = XLSX.utils.aoa_to_sheet(sumData);
+  XLSX.utils.book_append_sheet(wb, wsSum, 'Resumo');
+
+  const fname = 'relatorio_frota_' + _RF.tipo + '_' + new Date().toISOString().slice(0,10) + '.xlsx';
+  XLSX.writeFile(wb, fname);
+  toast('📥 Excel exportado: ' + fname);
+}
+
+function rfImprimir() {
+  const el = document.getElementById('rf-resultado');
+  if (!el) return;
+  const tipoLabel = RF_TIPOS.find(t=>t.id===_RF.tipo)?.label || 'Relatório';
+  const win = window.open('','_blank');
+  win.document.write(`<html><head><title>${tipoLabel}</title>
+    <style>body{font-family:Arial,sans-serif;font-size:11px;color:#000}
+    table{border-collapse:collapse;width:100%}
+    th,td{border:1px solid #ccc;padding:4px 6px;text-align:left}
+    th{background:#f0f0f0;font-weight:bold}
+    tr:nth-child(even){background:#f9f9f9}
+    h2{font-size:14px;margin-bottom:8px}
+    .info{font-size:10px;color:#666;margin-bottom:12px}
+    </style></head><body>
+    <h2>${tipoLabel}</h2>
+    <div class="info">Gerado em: ${new Date().toLocaleString('pt-BR')}</div>
+    ${el.innerHTML}</body></html>`);
+  win.document.close();
+  win.print();
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+// CONSULTA FIPE DA FROTA
+// ══════════════════════════════════════════════════════════════════════════════
+const _FIPE_API = 'https://fipe.parallelum.com.br/api/v2';
+
+async function _fipeGet(path) {
+  try {
+    var r = await fetch(_FIPE_API + path, { headers: { Accept: 'application/json' } });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch(e) { return null; }
+}
+
+async function relatorio_fipe_frota() {
+  document.getElementById('tb-actions').innerHTML = '';
+  document.getElementById('content').innerHTML = '<div class="ld"><div class="sp"></div>Carregando frota...</div>';
+
+  var veics    = await api('/veiculos');
+  var catalogo = await api('/fipe/catalogo');
+  if (!Array.isArray(veics))    veics    = [];
+  if (!Array.isArray(catalogo)) catalogo = [];
+
+  var catIndex = {};
+  for (var ci = 0; ci < catalogo.length; ci++) {
+    var c = catalogo[ci];
+    if (c.CodFipe) catIndex[c.CodFipe + '_' + c.AnoModelo] = c;
+  }
+
+  window._rfipeAllVeics = veics;
+  window._rfipeCatIndex = catIndex;
+
+  var tipos   = [...new Set(veics.map(function(v){return v.TipoVeiculo;}).filter(Boolean))].sort();
+  var marcas  = [...new Set(veics.map(function(v){return v.Marca;}).filter(Boolean))].sort();
+  var modelos = [...new Set(veics.map(function(v){return v.Modelo;}).filter(Boolean))].sort();
+  var segs    = [...new Set(veics.map(function(v){return v.Segmento;}).filter(Boolean))].sort();
+
+  function mkOpts(arr, ph) {
+    var s = '<option value="">' + ph + '</option>';
+    for (var i = 0; i < arr.length; i++) s += '<option value="' + arr[i] + '">' + arr[i] + '</option>';
+    return s;
+  }
+
+  var html = '<div class="fa">';
+
+  // Filtros
+  html += '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:12px 16px;margin-bottom:12px">';
+  html += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">';
+
+  html += '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:110px">';
+  html += '<label style="font-size:10px;color:var(--txt3);font-weight:700">TIPO VE\xcdCULO</label>';
+  html += '<select class="fs" id="rfipe-tipo" style="font-size:12px" onchange="rfipeFiltrar()">' + mkOpts(tipos,'Todos os tipos') + '</select></div>';
+
+  html += '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">';
+  html += '<label style="font-size:10px;color:var(--txt3);font-weight:700">MARCA</label>';
+  html += '<select class="fs" id="rfipe-marca" style="font-size:12px" onchange="rfipeFiltrar()">' + mkOpts(marcas,'Todas as marcas') + '</select></div>';
+
+  html += '<div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:160px">';
+  html += '<label style="font-size:10px;color:var(--txt3);font-weight:700">MODELO</label>';
+  html += '<select class="fs" id="rfipe-modelo" style="font-size:12px" onchange="rfipeFiltrar()">' + mkOpts(modelos,'Todos os modelos') + '</select></div>';
+
+  html += '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:120px">';
+  html += '<label style="font-size:10px;color:var(--txt3);font-weight:700">SEGMENTO \u2605</label>';
+  html += '<select class="fs" id="rfipe-seg" style="font-size:12px" onchange="rfipeFiltrar()">' + mkOpts(segs,'Todos') + '</select></div>';
+
+  html += '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:100px">';
+  html += '<label style="font-size:10px;color:var(--txt3);font-weight:700">STATUS</label>';
+  html += '<select class="fs" id="rfipe-status" style="font-size:12px" onchange="rfipeFiltrar()">' + mkOpts(['Disponivel','Alugado','Manuten\xe7\xe3o','Inativo'],'Todos') + '</select></div>';
+
+  html += '<div style="display:flex;flex-direction:column;gap:3px;min-width:100px">';
+  html += '<label style="font-size:10px;color:var(--txt3);font-weight:700">PLACA</label>';
+  html += '<input class="fi" id="rfipe-placa" placeholder="Buscar placa..." style="font-size:12px" oninput="rfipeFiltrar()"></div>';
+
+  html += '<button class="btn btn-s btn-sm" onclick="rfipeLimpar()" style="font-size:11px;align-self:flex-end">\u2715 Limpar</button>';
+  html += '</div></div>';
+
+  html += '<div id="rfipe-result"></div>';
+  html += '</div>';
+
+  document.getElementById('content').innerHTML = html;
+  rfipeFiltrar();
+}
+
+function rfipeFiltrar() {
+  var tipo   = (document.getElementById('rfipe-tipo')   || {}).value || '';
+  var marca  = (document.getElementById('rfipe-marca')  || {}).value || '';
+  var modelo = (document.getElementById('rfipe-modelo') || {}).value || '';
+  var seg    = (document.getElementById('rfipe-seg')    || {}).value || '';
+  var status = (document.getElementById('rfipe-status') || {}).value || '';
+  var placa  = ((document.getElementById('rfipe-placa') || {}).value || '').trim().toLowerCase();
+
+  var all   = window._rfipeAllVeics || [];
+  var veics = all.filter(function(v) {
+    if (tipo   && v.TipoVeiculo !== tipo)   return false;
+    if (marca  && v.Marca       !== marca)  return false;
+    if (modelo && v.Modelo      !== modelo) return false;
+    if (seg    && v.Segmento    !== seg)    return false;
+    if (status && v.Status      !== status) return false;
+    if (placa  && (v.Placa||'').toLowerCase().indexOf(placa) < 0) return false;
+    return true;
+  });
+  rfipeRenderTable(veics);
+}
+
+function rfipeLimpar() {
+  ['rfipe-tipo','rfipe-marca','rfipe-modelo','rfipe-seg','rfipe-status','rfipe-placa'].forEach(function(id) {
+    var el = document.getElementById(id); if (el) el.value = '';
+  });
+  rfipeFiltrar();
+}
+
+function rfipeRenderTable(veics) {
+  var catIndex = window._rfipeCatIndex || {};
+
+  function f2(v) { return (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); }
+
+  var comFipe   = 0, semCodigo = 0, comCodSemVal = 0;
+  var rows = '';
+
+  for (var i = 0; i < veics.length; i++) {
+    var v   = veics[i];
+    var cod = v.CodgoFIPE || '';
+    var ano = v.AnoModelo || v.AnoFab || '';
+    var key = cod + '_' + ano;
+    var cat = cod ? catIndex[key] : null;
+    var vlrFipe = cat ? (cat.ValorFIPE || 0) : null;
+    var vlrVei  = v.Valor || 0;
+    var diff    = vlrFipe !== null ? vlrFipe - vlrVei : null;
+    var pct     = (vlrFipe !== null && vlrVei) ? ((vlrFipe - vlrVei) / vlrVei * 100) : null;
+
+    if (cat)         comFipe++;
+    else if (!cod)   semCodigo++;
+    else             comCodSemVal++;
+
+    var corDiff = diff === null ? 'var(--txt3)' : (diff >= 0 ? 'var(--acc)' : 'var(--dng)');
+    var diffHtml = diff === null ? '&mdash;'
+      : (diff >= 0 ? '+' : '') + 'R$ ' + f2(diff)
+        + (pct !== null ? '<div style="font-size:10px;opacity:.8">' + (pct>=0?'+':'') + pct.toFixed(1) + '%</div>' : '');
+
+    var fipeAcao;
+    if (cat) {
+      fipeAcao = '<span style="color:var(--acc);font-size:14px" title="Valor FIPE cadastrado">\u2705</span>';
+    } else if (cod) {
+      fipeAcao = '<button class="btn btn-s btn-sm" style="font-size:10px;padding:2px 8px" onclick="rfipeConsultarUm(' + v.ID + ',\'' + cod + '\',' + (ano||0) + ')">\ud83d\udd0d Consultar</button>';
+    } else {
+      fipeAcao = '<span style="color:var(--txt3);font-size:11px">sem c\xf3digo</span>';
+    }
+
+    rows += '<tr>';
+    rows += '<td><span style="font-family:monospace;font-weight:700;color:var(--acc);font-size:12px">' + (v.Placa||'&mdash;') + '</span>';
+    rows += '<div style="font-size:10px;color:var(--txt3)">' + (v.TipoVeiculo||'') + '</div></td>';
+    rows += '<td style="font-size:12px">' + (v.Marca||'&mdash;') + '</td>';
+    rows += '<td style="font-size:12px">' + (v.Modelo||'&mdash;') + '</td>';
+    rows += '<td style="text-align:center">' + (ano||'&mdash;') + '</td>';
+    rows += '<td style="font-family:monospace;font-size:11px;color:var(--acc2)">' + (cod||'&mdash;') + '</td>';
+    rows += '<td style="text-align:right;font-weight:600">R$ ' + f2(vlrVei) + '</td>';
+    rows += '<td style="text-align:right;font-weight:600;color:' + (vlrFipe!==null?'var(--txt)':'var(--txt3)') + '">';
+    rows += vlrFipe !== null ? 'R$ ' + f2(vlrFipe) : '<span style="font-size:11px">sem cadastro</span>';
+    rows += '</td>';
+    rows += '<td style="text-align:right;font-weight:700;color:' + corDiff + '">' + diffHtml + '</td>';
+    rows += '<td style="text-align:center">' + fipeAcao + '</td>';
+    rows += '</tr>';
+  }
+
+  if (!rows) rows = '<tr><td colspan="9"><div class="empty"><div class="ei">\ud83d\ude97</div><p>Nenhum ve\xedculo encontrado</p></div></td></tr>';
+
+  var kpis = '<div class="sg" style="margin-bottom:10px">'
+    + '<div class="sc g"><div class="sc-lb">Com Valor FIPE</div><div class="sc-v">' + comFipe + '</div><div class="sc-i">\u2705</div></div>'
+    + '<div class="sc y"><div class="sc-lb">C\xf3d. s/ valor</div><div class="sc-v">' + comCodSemVal + '</div><div class="sc-i">\ud83d\udd0d</div></div>'
+    + '<div class="sc r"><div class="sc-lb">Sem C\xf3digo FIPE</div><div class="sc-v">' + semCodigo + '</div><div class="sc-i">\u274c</div></div>'
+    + '<div class="sc" style="--sc-c:var(--acc)"><div class="sc-lb">Total filtrado</div><div class="sc-v">' + veics.length + '</div><div class="sc-i">\ud83d\ude97</div></div>'
+    + '</div>';
+
+  var btns = '';
+  if (comCodSemVal > 0)
+    btns += '<button class="btn btn-p btn-sm" style="font-size:12px" onclick="rfipeConsultarTodos()">\ud83d\udd0d Consultar todos sem valor (' + comCodSemVal + ')</button> ';
+  btns += '<button class="btn btn-s btn-sm" style="font-size:12px" onclick="rfipeExportar()">\ud83d\udce5 Exportar Excel</button>';
+
+  var tabela = '<div class="tc"><div class="ovf"><table style="font-size:12px">'
+    + '<thead><tr>'
+    + '<th>Placa</th><th>Marca</th><th>Modelo</th><th style="text-align:center">Ano</th>'
+    + '<th>C\xf3d. FIPE</th>'
+    + '<th style="text-align:right">Valor Compra</th>'
+    + '<th style="text-align:right">Valor FIPE</th>'
+    + '<th style="text-align:right">Diferen\xe7a</th>'
+    + '<th style="text-align:center">FIPE</th>'
+    + '</tr></thead>'
+    + '<tbody>' + rows + '</tbody>'
+    + '</table></div></div>';
+
+  var out = kpis
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+    + '<span style="font-size:11px;color:var(--txt3)">' + veics.length + ' ve\xedculos filtrados</span>'
+    + '<div style="display:flex;gap:8px">' + btns + '</div>'
+    + '</div>'
+    + tabela;
+
+  var el = document.getElementById('rfipe-result');
+  if (el) el.innerHTML = out;
+  window._rfipeVeicsFiltrados = veics;
+}
+
+async function rfipeConsultarUm(veiId, codFipe, anoModelo) {
+  var btn = event && event.currentTarget;
+  if (btn) { btn.disabled = true; btn.textContent = '\u29f3'; }
+
+  var tipos   = ['trucks','cars','motorcycles'];
+  var combust = [3,1,2,4,5];
+  var resultado = null;
+
+  outer: for (var ti = 0; ti < tipos.length; ti++) {
+    for (var ci = 0; ci < combust.length; ci++) {
+      var d = await _fipeGet('/' + tipos[ti] + '/' + codFipe + '/years/' + anoModelo + '-' + combust[ci]);
+      if (d && d.brand) {
+        var cats = {trucks:'Caminh\xf5es/\xd4nibus',cars:'Autom\xf3veis',motorcycles:'Motos'};
+        resultado = {
+          CodFipe: d.codeFipe || codFipe, AnoModelo: d.modelYear || anoModelo,
+          TipoVeiculo: tipos[ti], CategoriaFIPE: cats[tipos[ti]],
+          Marca: d.brand, Modelo: d.model, Combustivel: d.fuel,
+          ValorFIPE: parseFloat((d.price||'0').replace('R$ ','').replace(/\./g,'').replace(',','.')),
+          MesReferencia: d.referenceMonth || '',
+          DataConsulta: new Date().toISOString().slice(0,10), Ativo: 1
+        };
+        break outer;
+      }
+      await new Promise(function(r){setTimeout(r,70);});
+    }
+  }
+
+  if (resultado) {
+    await api('/fipe/catalogo', { method: 'POST', body: JSON.stringify(resultado) });
+    window._rfipeCatIndex[codFipe + '_' + anoModelo] = resultado;
+    toast('\u2705 FIPE salvo: R$ ' + resultado.ValorFIPE.toLocaleString('pt-BR'));
+    rfipeFiltrar();
+  } else {
+    toast('\u274c C\xf3digo ' + codFipe + ' / ' + anoModelo + ' n\xe3o encontrado', 'er');
+    if (btn) { btn.disabled = false; btn.textContent = '\ud83d\udd0d Consultar'; }
+  }
+}
+
+async function rfipeConsultarTodos() {
+  var veics = (window._rfipeVeicsFiltrados || []).filter(function(v) {
+    var key = (v.CodgoFIPE||'') + '_' + (v.AnoModelo||v.AnoFab||'');
+    return v.CodgoFIPE && !window._rfipeCatIndex[key];
+  });
+  if (!veics.length) return toast('Nenhum ve\xedculo com c\xf3digo FIPE sem valor');
+
+  var progDiv = document.createElement('div');
+  progDiv.id = 'rfipe-prog';
+  progDiv.style.cssText = 'position:fixed;bottom:20px;right:20px;background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:14px 18px;font-size:13px;z-index:9999;min-width:280px;box-shadow:0 4px 20px rgba(0,0,0,.4)';
+  document.body.appendChild(progDiv);
+
+  var ok = 0, err = 0;
+  var tipos   = ['trucks','cars','motorcycles'];
+  var combust = [3,1,2,4,5];
+  var cats    = {trucks:'Caminh\xf5es/\xd4nibus',cars:'Autom\xf3veis',motorcycles:'Motos'};
+
+  for (var i = 0; i < veics.length; i++) {
+    var v   = veics[i];
+    var cod = v.CodgoFIPE;
+    var ano = v.AnoModelo || v.AnoFab || 0;
+    progDiv.innerHTML = '<div style="font-weight:700;color:var(--acc);margin-bottom:6px">\ud83d\udd0d Consultando FIPE...</div>'
+      + '<progress value="' + (i+1) + '" max="' + veics.length + '" style="width:100%;height:8px"></progress>'
+      + '<div style="margin-top:6px;color:var(--txt2)">' + (i+1) + '/' + veics.length + ' \u2014 ' + (v.Placa||'') + ' (' + cod + '/' + ano + ')</div>'
+      + '<div style="font-size:11px;color:var(--txt3);margin-top:2px">\u2705 ' + ok + ' salvos &nbsp;\u274c ' + err + ' n\xe3o encontrados</div>';
+
+    var resultado = null;
+    outer2: for (var ti = 0; ti < tipos.length; ti++) {
+      for (var ci = 0; ci < combust.length; ci++) {
+        var d = await _fipeGet('/' + tipos[ti] + '/' + cod + '/years/' + ano + '-' + combust[ci]);
+        if (d && d.brand) {
+          resultado = {
+            CodFipe: d.codeFipe || cod, AnoModelo: d.modelYear || ano,
+            TipoVeiculo: tipos[ti], CategoriaFIPE: cats[tipos[ti]],
+            Marca: d.brand, Modelo: d.model, Combustivel: d.fuel,
+            ValorFIPE: parseFloat((d.price||'0').replace('R$ ','').replace(/\./g,'').replace(',','.')),
+            MesReferencia: d.referenceMonth || '',
+            DataConsulta: new Date().toISOString().slice(0,10), Ativo: 1
+          };
+          break outer2;
+        }
+        await new Promise(function(r){setTimeout(r,80);});
+      }
+    }
+    if (resultado) {
+      await api('/fipe/catalogo', { method: 'POST', body: JSON.stringify(resultado) });
+      window._rfipeCatIndex[cod + '_' + ano] = resultado;
+      ok++;
+    } else { err++; }
+  }
+
+  progDiv.innerHTML = '<div style="font-weight:700;color:var(--acc);margin-bottom:6px">\u2705 Conclu\xeddo</div>'
+    + '<div>\u2705 ' + ok + ' salvos &nbsp;\u274c ' + err + ' n\xe3o encontrados</div>'
+    + '<button class="btn btn-s btn-sm" style="margin-top:8px;font-size:11px" onclick="document.getElementById(\'rfipe-prog\').remove()">Fechar</button>';
+  toast('\u2705 FIPE: ' + ok + ' salvos, ' + err + ' n\xe3o encontrados');
+  rfipeFiltrar();
+}
+
+function rfipeExportar() {
+  var veics    = window._rfipeVeicsFiltrados || [];
+  var catIndex = window._rfipeCatIndex || {};
+  var rows = [['Placa','Marca','Modelo','AnoModelo','CodFIPE','ValorCompra','ValorFIPE','Diferenca','Diferenca%','Status','Segmento']];
+  for (var i = 0; i < veics.length; i++) {
+    var v   = veics[i];
+    var cod = v.CodgoFIPE || '';
+    var ano = v.AnoModelo || v.AnoFab || '';
+    var cat = cod ? catIndex[cod + '_' + ano] : null;
+    var vlrFipe = cat ? (cat.ValorFIPE||0) : null;
+    var vlrVei  = v.Valor || 0;
+    var diff    = vlrFipe !== null ? vlrFipe - vlrVei : '';
+    var pct     = (vlrFipe !== null && vlrVei) ? ((vlrFipe-vlrVei)/vlrVei*100).toFixed(1) : '';
+    rows.push([v.Placa, v.Marca, v.Modelo, ano, cod, vlrVei, vlrFipe||'', diff, pct, v.Status, v.Segmento||'']);
+  }
+  var ws = XLSX.utils.aoa_to_sheet(rows);
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Consulta FIPE Frota');
+  XLSX.writeFile(wb, 'consulta_fipe_frota_' + new Date().toISOString().slice(0,10) + '.xlsx');
+  toast('\ud83d\udce5 Excel exportado');
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// IMPORTAÇÃO DE IMPLEMENTOS
+// ═══════════════════════════════════════════════════════════════════════════
+let IMPI = { step:1, headers:[], preview:[], totalRows:0,
+             mapeamento:{}, campos:[], arquivo:null, duplicados:'pular', resultado:null };
+</script>

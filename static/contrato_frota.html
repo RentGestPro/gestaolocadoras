@@ -1,0 +1,772 @@
+<script>
+// ═══════════════════════════════════════════════════════════════
+// MÓDULO: CONTRATOS DE FROTA
+// ═══════════════════════════════════════════════════════════════
+
+// ── State ─────────────────────────────────────────────────────
+let _CF = { pg:'lista', contrato:null, medicaoMes:null };
+
+async function contratos_frota() {
+  // inject CSS
+  if (!document.getElementById('cf-css')) {
+    const s = document.createElement('style'); s.id = 'cf-css';
+    s.textContent = `
+      .cf-pg{padding:14px 18px;overflow-y:auto;flex:1}
+      .cf-card{background:var(--sur);border:0.5px solid var(--bdr2);border-radius:10px;padding:14px;margin-bottom:10px}
+      .cf-g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      .cf-g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+      .cf-g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+      .cf-kpi{background:var(--sur);border:0.5px solid var(--bdr2);border-radius:9px;padding:11px 13px}
+      .cf-kpi-l{font-size:9.5px;color:var(--txt2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
+      .cf-kpi-v{font-size:18px;font-weight:800}
+      .cf-tbl{width:100%;border-collapse:collapse;font-size:12px}
+      .cf-tbl th{text-align:left;padding:8px 12px;font-size:10px;font-weight:700;color:var(--txt3);border-bottom:0.5px solid var(--bdr2);background:var(--bg2);white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+      .cf-tbl td{padding:8px 12px;border-bottom:0.5px solid var(--bdr);vertical-align:middle}
+      .cf-tbl tr:hover td{background:rgba(255,255,255,.02)}
+      .cf-tbl tfoot td{font-weight:700;background:rgba(0,217,148,.06);color:var(--acc)}
+      .cf-tab{padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;color:var(--txt2);border-bottom:2px solid transparent;transition:all .15s;white-space:nowrap}
+      .cf-tab.on{color:var(--acc);border-bottom-color:var(--acc)}
+      .cf-tabs{display:flex;border-bottom:1px solid var(--bdr);margin-bottom:12px}
+      .cf-tot{background:linear-gradient(135deg,rgba(0,217,148,.1),rgba(26,143,255,.05));border:0.5px solid rgba(0,217,148,.2);border-radius:10px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+      .cf-tag{display:inline-flex;align-items:center;gap:5px;background:rgba(26,143,255,.12);border:0.5px solid rgba(26,143,255,.3);border-radius:5px;padding:3px 8px;font-family:monospace;font-size:12px;font-weight:700;color:#60a5fa}
+      .cf-tag-x{background:none;border:none;cursor:pointer;color:rgba(96,165,250,.6);font-size:13px;line-height:1;padding:0 1px}
+      .cf-tag-input{background:none;border:none;outline:none;font-family:monospace;font-size:12px;color:var(--txt2);min-width:60px}
+      .cf-tag-wrap{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:8px 10px;background:var(--bg2);border:0.5px solid var(--bdr2);border-radius:7px;min-height:36px;cursor:text}
+      .cf-vcard{display:flex;align-items:center;gap:9px;padding:8px 11px;background:var(--bg2);border:0.5px solid var(--bdr);border-radius:7px;margin-bottom:5px}
+      .cf-placa{font-size:11px;font-weight:800;background:var(--sur2);padding:2px 7px;border-radius:4px;border:0.5px solid var(--bdr2);font-family:monospace}
+      .cf-mth{background:var(--sur2);border:0.5px solid var(--bdr);border-radius:6px;padding:6px 4px;text-align:center;cursor:pointer}
+      .cf-mth.ok{background:rgba(0,217,148,.08);border-color:rgba(0,217,148,.3)}
+      .cf-mth.aberto{background:rgba(245,158,11,.07);border-color:rgba(245,158,11,.35)}
+      .cf-mth.vazio{cursor:default;opacity:.5}
+      .cf-gbar{height:5px;background:var(--bg2);border-radius:3px;overflow:hidden;margin-top:3px}
+      .cf-gfill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+      .cf-ib{padding:9px 12px;border-radius:7px;font-size:11px;display:flex;gap:8px;line-height:1.5;margin-bottom:8px}
+      .cf-ib-blue{background:rgba(26,143,255,.07);border:0.5px solid rgba(26,143,255,.18);color:#93c5fd}
+      .cf-ib-ok{background:rgba(0,217,148,.07);border:0.5px solid rgba(0,217,148,.18);color:var(--acc)}
+      .cf-ib-warn{background:rgba(245,158,11,.07);border:0.5px solid rgba(245,158,11,.18);color:var(--warn)}
+      .r{text-align:right}.c{text-align:center}
+      @media(prefers-color-scheme:dark){.cf-nd-doc{background:#fff!important;color:#111!important}}
+      .cf-nd-doc{background:#fff;color:#111;border-radius:8px;padding:20px;font-size:11px;font-family:serif;max-width:650px;margin:0 auto;border:1px solid var(--bdr2)}
+    `;
+    document.head.appendChild(s);
+  }
+
+  _CF.pg = 'lista';
+  cfRender();
+}
+
+// ── Render dispatcher ─────────────────────────────────────────
+function cfRender() {
+  const tb   = document.getElementById('tb-actions');
+  const cont = document.getElementById('content');
+  if (!cont) return;
+
+  const renders = {
+    lista:     cfRenderLista,
+    dados:     cfRenderDados,
+    veic:      cfRenderVeic,
+    med:       cfRenderMed,
+    importar:  cfRenderImportar,
+    dist:      cfRenderDist,
+    nd:        cfRenderND,
+  };
+  cont.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:40px;color:var(--txt3);font-size:12px"><div class="spin"></div>Carregando...</div>';
+  (renders[_CF.pg] || cfRenderLista)();
+  cfSidebarUpdate();
+}
+
+// ── Sidebar update ─────────────────────────────────────────────
+function cfSidebarUpdate(){
+  document.querySelectorAll('[data-cf-pg]').forEach(el=>{
+    el.classList.toggle('on', el.dataset.cfPg===_CF.pg);
+  });
+  // Show/hide detail subitems
+  const detail = ['dados','veic','med','dist','nd'];
+  document.querySelectorAll('[data-cf-detail]').forEach(el=>{
+    el.style.display = detail.includes(_CF.pg) ? 'flex' : 'none';
+  });
+  if (_CF.contrato) {
+    const nm = document.getElementById('cf-si-ctname');
+    if (nm) nm.textContent = '📄 ' + _CF.contrato.NContrato;
+  }
+}
+
+function cfNav(pg, extra) {
+  _CF.pg = pg;
+  if (extra) Object.assign(_CF, extra);
+  cfRender();
+}
+
+// ── Utils ─────────────────────────────────────────────────────
+const cfFmt  = v => 'R$ ' + (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cfFmtN = v => (v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cfFmtD = s => s ? new Date(s+'T00:00:00').toLocaleDateString('pt-BR') : '—';
+function cfBadge(s){
+  const m={Ativo:'badge-ok',Fechado:'badge-ok',Aberto:'badge-warn',Encerrado:'badge-gray',Suspenso:'badge-warn',Rascunho:'badge-gray'};
+  return `<span class="badge ${m[s]||'badge-gray'}">${s||'—'}</span>`;
+}
+const cfMesLabel = mes => {
+  if (!mes) return '—';
+  const [y,m] = mes.split('-');
+  const mn = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  return `${mn[parseInt(m)-1]}/${y}`;
+};
+
+// ── 1. LISTA ──────────────────────────────────────────────────
+async function cfRenderLista() {
+  document.getElementById('tb-actions').innerHTML = `
+    <button class="btn btn-w btn-sm" onclick="cfModalR1()">📦 Atualizar R1</button>
+    <button class="btn btn-s btn-sm" onclick="cfNav('importar')">📥 Importar Medição</button>
+    <button class="btn btn-p btn-sm" onclick="cfModalNovo()">+ Novo Contrato</button>`;
+  document.getElementById('page-title').textContent = 'Contratos de Frota';
+
+  const [rows, r1] = await Promise.all([
+    api('/contratos-frota').catch(()=>[]),
+    api('/frota-r1/status').catch(()=>({total:0,versao:0,updated:''})),
+  ]);
+
+  const ativ  = (rows||[]).filter(r=>r.Status==='Ativo').length;
+  const veics = (rows||[]).reduce((s,r)=>s+(r.num_veiculos||0),0);
+  const fil   = new Set((rows||[]).flatMap(r=>r.filiais||[])).size;
+
+  document.getElementById('content').innerHTML = `
+  <div class="cf-pg">
+    <div style="display:flex;align-items:center;gap:8px;padding:7px 12px;background:rgba(0,217,148,.05);border:0.5px solid rgba(0,217,148,.15);border-radius:8px;margin-bottom:10px;font-size:11px">
+      <span style="color:var(--acc)">📦</span>
+      <span style="color:var(--txt2)">Tabela R1:</span>
+      ${r1.total > 0 ? `<span class="badge badge-ok">✓ Vigente</span><span style="color:var(--txt2)">${r1.total.toLocaleString('pt-BR')} produtos · v${r1.versao}</span>` : `<span class="badge badge-warn">⚠ Não importada</span>`}
+      <button class="btn btn-s" style="padding:2px 8px;font-size:10px;margin-left:auto" onclick="cfModalR1()">Atualizar</button>
+    </div>
+    <div class="cf-g4" style="margin-bottom:12px">
+      <div class="cf-kpi"><div class="cf-kpi-l">Contratos ativos</div><div class="cf-kpi-v" style="color:var(--acc)">${ativ}</div></div>
+      <div class="cf-kpi"><div class="cf-kpi-l">Total contratos</div><div class="cf-kpi-v">${(rows||[]).length}</div></div>
+      <div class="cf-kpi"><div class="cf-kpi-l">Veículos vinculados</div><div class="cf-kpi-v">${veics}</div></div>
+      <div class="cf-kpi"><div class="cf-kpi-l">Filiais monitoradas</div><div class="cf-kpi-v">${fil}</div></div>
+    </div>
+    <div class="cf-card" style="padding:0;overflow:hidden">
+      <table class="cf-tbl">
+        <thead><tr><th>Contrato</th><th>Cliente</th><th>Filiais (R2)</th><th>Período</th><th class="r">Val/Un</th><th class="c">Veíc.</th><th>Status</th><th>Última medição</th><th style="width:120px"></th></tr></thead>
+        <tbody>
+          ${!(rows||[]).length ? '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--txt3)">Nenhum contrato cadastrado</td></tr>' :
+            (rows||[]).map(r => {
+              const lm = r.ultima_medicao;
+              return `<tr>
+                <td><strong>${r.NContrato}</strong></td>
+                <td><div style="font-weight:700;font-size:12px">${r.NomeCliente||'—'}</div></td>
+                <td style="font-size:11px">${(r.filiais||[]).map(f=>`<code style="font-family:monospace;font-size:10px;background:rgba(26,143,255,.09);padding:1px 5px;border-radius:3px;color:#93c5fd">${f}</code>`).join(' ') || '—'}</td>
+                <td style="font-size:11px;white-space:nowrap">${cfFmtD(r.DataInicio)} – ${cfFmtD(r.DataFim)}</td>
+                <td class="r">${cfFmt(r.ValorPorUnidade)}</td>
+                <td class="c"><span class="badge badge-gray">${r.num_veiculos||0}</span></td>
+                <td>${cfBadge(r.Status)}</td>
+                <td style="font-size:11px">${lm ? `<div style="color:var(--acc)">${cfFmtN(lm.VolumeMedido)} ${r.TipoMedicao}</div><div style="font-size:10px;color:var(--txt2)">${cfFmt(lm.ValorTotal)} · ${cfBadge(lm.Status)}</div>` : '<span style="color:var(--txt3)">—</span>'}</td>
+                <td><div style="display:flex;gap:4px">
+                  <button class="btn btn-s" style="padding:3px 8px;font-size:10px" onclick="cfAbrirContrato(${r.ID})">Ver</button>
+                  <button class="btn btn-s" style="padding:3px 8px;font-size:10px" onclick="cfAbrirContrato(${r.ID},'nd')">📄 N.D.</button>
+                </div></td>
+              </tr>`;
+            }).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+// ── Abrir contrato ─────────────────────────────────────────────
+async function cfAbrirContrato(id, subpg) {
+  const ct = await api(`/contratos-frota/${id}`);
+  if (!ct || ct.error) return toast('Erro ao carregar contrato','er');
+  _CF.contrato = ct;
+  cfNav(subpg || 'dados');
+}
+
+// ── Header de detalhe (abas compartilhadas) ────────────────────
+function cfDetailHeader(tabAtual) {
+  const tabs = [
+    {id:'dados', label:'📄 Dados'},
+    {id:'veic',  label:`🚛 Veículos (${(_CF.contrato?.veiculos||[]).filter(v=>v.Ativo).length})`},
+    {id:'med',   label:'📊 Medições'},
+  ];
+  return `
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+    <div style="display:flex;align-items:center;gap:8px">
+      <button class="btn btn-s" style="padding:3px 10px;font-size:11px" onclick="cfNav('lista')">← Voltar</button>
+      <strong style="font-size:14px">${_CF.contrato?.NContrato||''}</strong>
+      <span style="font-size:12px;color:var(--txt2)">${_CF.contrato?.NomeCliente||''}</span>
+      ${cfBadge(_CF.contrato?.Status||'')}
+    </div>
+    <div style="display:flex;gap:6px">
+      <button class="btn btn-s" style="padding:3px 10px;font-size:11px" onclick="cfModalEditar()">✏ Editar</button>
+      <button class="btn btn-s" style="padding:3px 10px;font-size:11px">🖨 PDF Contrato</button>
+    </div>
+  </div>
+  <div class="cf-tabs">
+    ${tabs.map(t=>`<div class="cf-tab${t.id===tabAtual?' on':''}" onclick="cfNav('${t.id}')">${t.label}</div>`).join('')}
+  </div>`;
+}
+
+// ── 2. DADOS ──────────────────────────────────────────────────
+async function cfRenderDados() {
+  document.getElementById('tb-actions').innerHTML = '';
+  document.getElementById('page-title').textContent = 'Contrato de Frota — Dados';
+  const ct = _CF.contrato;
+  document.getElementById('content').innerHTML = `<div class="cf-pg">
+    ${cfDetailHeader('dados')}
+    <div class="cf-g2">
+      <div class="cf-card">
+        <div style="font-size:12px;font-weight:700;margin-bottom:10px">Informações gerais</div>
+        <div style="display:flex;flex-direction:column;gap:7px;font-size:12px">
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Nº Contrato</span><strong>${ct.NContrato}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Cliente</span><strong>${ct.NomeCliente||'—'}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">CNPJ/CPF</span><span>${ct.DocCliente||'—'}</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Início</span><span>${cfFmtD(ct.DataInicio)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Fim</span><span>${cfFmtD(ct.DataFim)}</span></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Status</span>${cfBadge(ct.Status)}</div>
+          ${ct.Observacoes ? `<div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Observações</span><span style="color:var(--txt2)">${ct.Observacoes}</span></div>` : ''}
+        </div>
+      </div>
+      <div class="cf-card">
+        <div style="font-size:12px;font-weight:700;margin-bottom:10px">Medição e valores</div>
+        <div style="display:flex;flex-direction:column;gap:7px;font-size:12px">
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Tipo</span><strong>${ct.TipoMedicao}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Valor/unidade</span><strong style="color:var(--acc)">${cfFmt(ct.ValorPorUnidade)} / ${ct.TipoMedicao}</strong></div>
+          <div style="border-top:0.5px solid var(--bdr);padding-top:7px"></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Filiais R2</span>
+            <span>${(ct.filiais||[]).map(f=>`<code style="font-family:monospace;font-size:10px;background:rgba(26,143,255,.09);padding:1px 5px;border-radius:3px;color:#93c5fd">${f}</code>`).join(' ')||'—'}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Vol. acumulado</span>
+            <strong>${cfFmtN((ct.medicoes||[]).reduce((s,m)=>s+(m.VolumeMedido||0),0))} ${ct.TipoMedicao}</strong></div>
+          <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Faturamento acumulado</span>
+            <strong style="color:var(--acc)">${cfFmt((ct.medicoes||[]).reduce((s,m)=>s+(m.ValorTotal||0),0))}</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── 3. VEÍCULOS ────────────────────────────────────────────────
+async function cfRenderVeic() {
+  document.getElementById('tb-actions').innerHTML = '';
+  document.getElementById('page-title').textContent = 'Contrato de Frota — Veículos';
+  const ct = _CF.contrato;
+  const veics = ct.veiculos || [];
+  const ano = new Date().getFullYear();
+
+  document.getElementById('content').innerHTML = `<div class="cf-pg">
+    ${cfDetailHeader('veic')}
+    <div class="cf-ib cf-ib-blue">ℹ Capacidade e ano são gravados como <strong>snapshot</strong> no vínculo. Alterações no cadastro do veículo não afetam este contrato. O peso % é recalculado automaticamente se um veículo for desvinculado.</div>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
+      <button class="btn btn-p" style="padding:5px 12px;font-size:11px" onclick="cfModalVeiculo()">+ Vincular veículo</button>
+    </div>
+    <div class="cf-card" style="padding:0;overflow:hidden">
+      <table class="cf-tbl">
+        <thead><tr><th>Placa</th><th>Modelo/Marca</th><th class="c">Ano snap.</th><th class="r">Cap. snap.</th><th class="c">Fator Dep. atual</th><th class="r">Cap. ajust. atual</th><th>Vínculo</th><th>Ativo</th><th></th></tr></thead>
+        <tbody>
+          ${!veics.length ? '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--txt3)">Nenhum veículo vinculado</td></tr>' :
+            veics.map(v=>{
+              const idade = ano - (v.AnoFabricacao||ano);
+              const fator = Math.max(0, 1 - idade*0.05);
+              const capAj = (v.CapacidadeNominal||0)*fator;
+              const fBadge = fator>=0.7?'badge-ok':fator>=0.4?'badge-warn':'b-dng';
+              return `<tr${!v.Ativo?' style="opacity:.45"':''}>
+                <td><strong>${v.Placa||'—'}</strong></td>
+                <td style="font-size:11px">${v.Marca||''} ${v.Modelo||''}</td>
+                <td class="c">${v.AnoFabricacao||'—'}</td>
+                <td class="r">${cfFmtN(v.CapacidadeNominal)} ${ct.TipoMedicao}</td>
+                <td class="c"><span class="badge ${fBadge}">${fator.toFixed(2)}</span></td>
+                <td class="r">${cfFmtN(capAj)} ${ct.TipoMedicao}</td>
+                <td style="font-size:10px">${cfFmtD(v.DataVinculo)}${v.DataDesvinculo?' – '+cfFmtD(v.DataDesvinculo):''}</td>
+                <td>${cfBadge(v.Ativo?'Ativo':'Encerrado')}</td>
+                <td>${v.Ativo?`<button class="btn btn-d" style="padding:2px 8px;font-size:10px" onclick="cfDesvincularVeiculo(${v.ID})">Desvincular</button>`:''}</td>
+              </tr>`;
+            }).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+// ── 4. MEDIÇÕES ────────────────────────────────────────────────
+async function cfRenderMed() {
+  document.getElementById('tb-actions').innerHTML = '';
+  document.getElementById('page-title').textContent = 'Contrato de Frota — Medições';
+  const ct = _CF.contrato;
+  // Refresh medicoes
+  const fresh = await api(`/contratos-frota/${ct.ID}`);
+  if (fresh && !fresh.error) { _CF.contrato = fresh; }
+  const meds = (_CF.contrato.medicoes || []);
+  const medMap = {};
+  meds.forEach(m => medMap[m.MesReferencia] = m);
+
+  // Build 12-month grid from contract period
+  const ini = new Date(_CF.contrato.DataInicio+'T00:00:00');
+  const fim = new Date(_CF.contrato.DataFim+'T00:00:00');
+  const months = [];
+  let cur = new Date(ini.getFullYear(), ini.getMonth(), 1);
+  while (cur <= fim && months.length < 24) {
+    months.push(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}`);
+    cur = new Date(cur.getFullYear(), cur.getMonth()+1, 1);
+  }
+  const mn = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+
+  const totalVol = meds.reduce((s,m)=>s+(m.VolumeMedido||0),0);
+  const totalVal = meds.reduce((s,m)=>s+(m.ValorTotal||0),0);
+
+  document.getElementById('content').innerHTML = `<div class="cf-pg">
+    ${cfDetailHeader('med')}
+    <div class="cf-tot">
+      <div>
+        <div style="font-size:9.5px;color:var(--txt2);text-transform:uppercase;margin-bottom:2px">Volume acumulado</div>
+        <div style="font-size:20px;font-weight:800;color:var(--acc)">${cfFmtN(totalVol)} ${ct.TipoMedicao}</div>
+      </div>
+      <div style="display:flex;gap:20px;text-align:right">
+        <div><div style="font-size:9.5px;color:var(--txt2)">Valor/Un</div><div style="font-size:14px;font-weight:700;color:var(--acc)">${cfFmt(ct.ValorPorUnidade)}</div></div>
+        <div><div style="font-size:9.5px;color:var(--txt2)">Faturamento</div><div style="font-size:14px;font-weight:700">${cfFmt(totalVal)}</div></div>
+        <div style="padding-top:4px"><button class="btn btn-p" style="padding:5px 12px;font-size:11px" onclick="cfNav('importar')">📥 Importar CSV</button></div>
+      </div>
+    </div>
+    <!-- Grid meses -->
+    <div style="display:grid;grid-template-columns:repeat(${Math.min(months.length,12)},1fr);gap:4px;margin-bottom:12px">
+      ${months.map(mes=>{
+        const m = medMap[mes];
+        const cls = !m ? 'cf-mth vazio' : m.Status==='Fechado' ? 'cf-mth ok' : 'cf-mth aberto';
+        const onclick = m ? `onclick="cfNav('dist',{medicaoMes:'${mes}'})"` : '';
+        return `<div class="${cls}" ${onclick}>
+          <div style="font-size:8px;font-weight:700;color:var(--txt3)">${mn[parseInt(mes.split('-')[1])-1]}</div>
+          ${m ? `<div style="font-size:9px;font-weight:700;margin-top:2px">${cfFmtN(m.VolumeMedido).split(',')[0]}</div>
+                 <div style="font-size:8px;color:${m.Status==='Fechado'?'var(--acc)':'var(--warn)'}">
+                   ${m.Status==='Fechado'?'✓':m.Status==='Aberto'?'aberto':'—'}</div>` :
+                 '<div style="font-size:10px;color:var(--txt3);margin-top:6px">—</div>'}
+        </div>`;
+      }).join('')}
+    </div>
+    <!-- Tabela -->
+    <div class="cf-card" style="padding:0;overflow:hidden">
+      <table class="cf-tbl">
+        <thead><tr><th>Mês</th><th class="r">Volume</th><th class="r">Valor/Un</th><th class="r">Total</th><th>Nota de Débito</th><th>Status</th><th style="width:160px"></th></tr></thead>
+        <tbody>
+          ${!meds.length ? '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--txt3)">Nenhuma medição lançada ainda</td></tr>' :
+            meds.map(m=>`<tr${m.Status==='Aberto'?' style="background:rgba(245,158,11,.02)"':''}>
+              <td>${cfMesLabel(m.MesReferencia)}</td>
+              <td class="r">${cfFmtN(m.VolumeMedido)} ${ct.TipoMedicao}</td>
+              <td class="r">${cfFmt(ct.ValorPorUnidade)}</td>
+              <td class="r"><strong${m.Status==='Aberto'?' style="color:var(--warn)"':''}>${cfFmt(m.ValorTotal)}</strong></td>
+              <td style="font-size:11px">${m.NumNota?`<strong>${m.NumNota}</strong><div style="font-size:10px;color:var(--txt2)">Venc: ${cfFmtD(m.Vencimento)}</div>`:'—'}</td>
+              <td>${cfBadge(m.Status==='Fechado'?'Fechado':m.Status==='Aberto'?'Aberto':'—')}</td>
+              <td><div style="display:flex;gap:4px">
+                <button class="btn btn-s" style="padding:2px 8px;font-size:10px" onclick="cfNav('dist',{medicaoMes:'${m.MesReferencia}'})">Distribuição</button>
+                ${m.Status==='Aberto'?`<button class="btn btn-p" style="padding:2px 8px;font-size:10px;background:rgba(0,217,148,.85)" onclick="cfModalFechar('${m.MesReferencia}')">Fechar mês</button>`:
+                  `<button class="btn btn-s" style="padding:2px 8px;font-size:10px" onclick="cfNav('nd',{medicaoMes:'${m.MesReferencia}'})">📄 N.D.</button><button class="btn" style="padding:2px 8px;font-size:10px;background:rgba(245,158,11,.18);color:#b36b00;border:0.5px solid rgba(245,158,11,.6);border-radius:6px;cursor:pointer" onclick="cfReabrirMedicao('${m.MesReferencia}')">↺ Reabrir</button>`}
+              </div></td>
+            </tr>`).join('')}
+        </tbody>
+        ${meds.length?`<tfoot><tr><td>TOTAL</td><td class="r">${cfFmtN(totalVol)} ${ct.TipoMedicao}</td><td></td><td class="r">${cfFmt(totalVal)}</td><td colspan="3"></td></tr></tfoot>`:''}
+      </table>
+    </div>
+  </div>`;
+}
+
+// ── REABRIR MEDIÇÃO ───────────────────────────────────────────
+async function cfReabrirMedicao(mes) {
+  if (!confirm('Reabrir a medição de ' + cfMesLabel(mes) + '?\n\nIsso irá:\n• Reverter o status para Aberto\n• Remover o número da nota e vencimento\n• Remover as parcelas de aluguel geradas\n• Remover a distribuição por veículo\n\nConfirma?')) return;
+  const ct = _CF.contrato;
+  const r = await fetch('/api/contratos-frota/' + ct.ID + '/medicoes/' + mes + '/reabrir', {method:'POST',headers:{'Content-Type':'application/json'}}).then(r=>r.json()).catch(()=>null);
+  if (r && r.ok) { toast('Medição ' + cfMesLabel(mes) + ' reaberta com sucesso'); cfNav('med'); }
+  else { toast((r && r.error) || 'Erro ao reabrir medição', 'er'); }
+}
+
+// ── 5. IMPORTAR GLOBAL ────────────────────────────────────────
+async function cfRenderImportar() {
+  document.getElementById('tb-actions').innerHTML = '';
+  document.getElementById('page-title').textContent = '📥 Importar Medição — Global';
+  document.getElementById('content').innerHTML = `<div class="cf-pg">
+    <div class="cf-ib cf-ib-blue">ℹ O arquivo R2 é processado <strong>uma única vez</strong> e o volume é distribuído automaticamente para <strong>todos os contratos ativos</strong> com base nos códigos de filial configurados em cada contrato.</div>
+    <div class="cf-card">
+      <div style="font-size:12px;font-weight:700;margin-bottom:10px">Upload do relatório de movimento (R2)</div>
+      <div id="cf-drop" class="cf-ib cf-ib-blue" style="border:1.5px dashed rgba(26,143,255,.3);background:rgba(26,143,255,.04);border-radius:10px;padding:20px;text-align:center;cursor:pointer;margin-bottom:12px;flex-direction:column;gap:6px" onclick="document.getElementById('cf-file-input').click()">
+        <div style="font-size:24px">📄</div>
+        <div style="font-size:13px;font-weight:700;color:var(--txt)">Clique para selecionar o arquivo R2</div>
+        <div style="font-size:10px;color:var(--txt2)">Formatos: .csv · Codificação: UTF-8 ou ISO-8859-1</div>
+        <div style="font-size:10px;color:var(--txt2)">Filtros automáticos: Operação ∈ {1,2,60} · Status ∈ {A,E}</div>
+      </div>
+      <input type="file" id="cf-file-input" accept=".csv" style="display:none" onchange="cfProcessarR2(this)">
+      <div id="cf-imp-result"></div>
+    </div>
+  </div>`;
+}
+
+async function cfProcessarR2(input) {
+  const file = input.files[0]; if (!file) return;
+  const drop = document.getElementById('cf-drop');
+  drop.innerHTML = '<div class="spin" style="width:20px;height:20px;border:2px solid var(--bdr2);border-top-color:var(--acc);border-radius:50%;animation:spin .7s linear infinite"></div><div style="font-size:12px;color:var(--txt2)">Processando...</div>';
+
+  const fd = new FormData(); fd.append('file', file);
+  const r = await fetch('/api/contratos-frota/importar-r2', {method:'POST', body:fd}).then(r=>r.json()).catch(()=>null);
+
+  drop.innerHTML = `<div style="font-size:18px">✅</div><div style="font-size:12px;font-weight:700;color:var(--acc)">${file.name}</div>`;
+
+  if (!r || r.error) { document.getElementById('cf-imp-result').innerHTML = `<div class="cf-ib cf-ib-warn">⚠ ${r?.error||'Erro ao processar'}</div>`; return; }
+
+  const dist = r.distribuicao || [];
+  document.getElementById('cf-imp-result').innerHTML = `
+    <div class="cf-ib cf-ib-ok">✓ Arquivo processado · ${dist.length} contrato(s) alimentado(s)</div>
+    ${r.filiais_sem_contrato?.length ? `<div class="cf-ib cf-ib-warn">⚠ Filiais sem contrato ativo: ${r.filiais_sem_contrato.join(', ')}</div>` : ''}
+    <div class="cf-card" style="padding:0;overflow:hidden;margin-top:4px">
+      <table class="cf-tbl">
+        <thead><tr><th>Contrato</th><th>Mês</th><th class="r">Volume</th><th class="r">Valor</th></tr></thead>
+        <tbody>
+          ${dist.map(d=>`<tr>
+            <td><strong>${d.NContrato}</strong></td>
+            <td>${cfMesLabel(d.mes)}</td>
+            <td class="r">${cfFmtN(d.volume)}</td>
+            <td class="r" style="color:var(--acc)">${cfFmt(d.valor)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// ── 6. DISTRIBUIÇÃO POR VEÍCULO ───────────────────────────────
+async function cfRenderDist() {
+  document.getElementById('page-title').textContent = 'Aluguel por Veículo';
+  const ct  = _CF.contrato;
+  const mes = _CF.medicaoMes;
+  if (!mes) { cfNav('med'); return; }
+
+  const data = await api(`/contratos-frota/${ct.ID}/medicoes/${mes}/distribuicao`);
+  if (!data || data.error) { toast('Erro ao carregar distribuição','er'); return; }
+
+  const dist = data.distribuicao || [];
+  const med  = data.medicao;
+  document.getElementById('tb-actions').innerHTML = `
+    <button class="btn btn-s btn-sm" onclick="cfNav('med')">← Medições</button>
+    <button class="btn btn-s btn-sm">📥 Excel</button>
+    <button class="btn btn-s btn-sm">🖨 PDF</button>
+    ${med.Status==='Aberto'?`<button class="btn btn-p btn-sm" onclick="cfModalFechar('${mes}')">Fechar mês e gerar N.D.</button>`:`<button class="btn btn-p btn-sm" onclick="cfNav('nd',{medicaoMes:'${mes}'})">📄 Ver Nota de Débito</button>`}`;
+
+  document.getElementById('content').innerHTML = `<div class="cf-pg">
+    <div class="cf-tot">
+      <div>
+        <div style="font-size:9.5px;color:var(--txt2);text-transform:uppercase;margin-bottom:2px">Total — ${cfMesLabel(mes)}</div>
+        <div style="font-size:22px;font-weight:800;color:var(--acc)">${cfFmt(med.ValorTotal)}</div>
+        <div style="font-size:10px;color:var(--txt2)">${cfFmtN(med.VolumeMedido)} ${ct.TipoMedicao} · ${cfBadge(med.Status)}</div>
+      </div>
+    </div>
+    ${!dist.length ? `
+      <div class="cf-ib cf-ib-warn">⚠ Distribuição não calculada ainda. ${med.Status==='Aberto'?'Feche o mês para calcular.':''}</div>` : `
+    <div class="cf-card" style="padding:0;overflow:hidden">
+      <table class="cf-tbl">
+        <thead><tr><th>Placa</th><th class="c">Ano</th><th class="r">Cap. Nom.</th><th class="c">Fator Dep.</th><th class="r">Cap. Ajust.</th><th class="r">Peso %</th><th style="width:80px">Prop.</th><th class="r">Aluguel ${cfMesLabel(mes)}</th></tr></thead>
+        <tbody>
+          ${dist.map(d=>`<tr>
+            <td><strong>${d.Placa||'—'}</strong></td>
+            <td class="c">${d.AnoFabricacao}</td>
+            <td class="r">${cfFmtN(d.CapNominal)} ${ct.TipoMedicao}</td>
+            <td class="c"><span class="badge ${d.FatorDep>=0.7?'badge-ok':d.FatorDep>=0.4?'badge-warn':'b-dng'}">${d.FatorDep.toFixed(2)}</span></td>
+            <td class="r">${cfFmtN(d.CapAjustada)} ${ct.TipoMedicao}</td>
+            <td class="r"><strong>${(d.PesoPct*100).toFixed(3)}%</strong></td>
+            <td><div class="cf-gbar"><div class="cf-gfill" style="width:${Math.min(d.PesoPct*500,100)}%"></div></div></td>
+            <td class="r"><strong style="color:var(--acc)">${cfFmt(d.ValorVeiculo)}</strong></td>
+          </tr>`).join('')}
+        </tbody>
+        <tfoot><tr><td colspan="4">TOTAL FROTA</td>
+          <td class="r">${cfFmtN(dist.reduce((s,d)=>s+d.CapAjustada,0))} ${ct.TipoMedicao}</td>
+          <td class="r">100,000%</td><td></td>
+          <td class="r">${cfFmt(dist.reduce((s,d)=>s+d.ValorVeiculo,0))}</td>
+        </tr></tfoot>
+      </table>
+    </div>`}
+  </div>`;
+}
+
+// ── 7. NOTA DE DÉBITO ─────────────────────────────────────────
+async function cfRenderND() {
+  document.getElementById('page-title').textContent = 'Nota de Débito';
+  const ct  = _CF.contrato;
+  const mes = _CF.medicaoMes;
+  const med = (ct.medicoes||[]).find(m=>m.MesReferencia===mes) || (ct.medicoes||[])[0];
+
+  document.getElementById('tb-actions').innerHTML = `
+    <button class="btn btn-s btn-sm" onclick="cfNav('med')">← Medições</button>
+    <button class="btn btn-p btn-sm" onclick="window.open('/api/contratos-frota/${ct.ID}/nota-debito/${med?.MesReferencia||mes}/pdf','_blank')">🖨 PDF Nota de Débito</button>`;
+
+  const filiaisStr = (ct.filiais||[]).join(', ') || '—';
+  document.getElementById('content').innerHTML = `<div class="cf-pg">
+    <div class="cf-card" style="padding:10px 14px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <div style="display:flex;flex-direction:column;gap:3px"><label style="font-size:10px;color:var(--txt2)">Mês</label>
+          <select class="fi" style="width:180px" onchange="_CF.medicaoMes=this.value;cfRenderND()">
+            ${(ct.medicoes||[]).map(m=>`<option value="${m.MesReferencia}"${m.MesReferencia===mes?' selected':''}>${cfMesLabel(m.MesReferencia)}</option>`).join('')}
+          </select>
+        </div>
+        <div style="padding-top:14px;font-size:11px;color:var(--txt2)">
+          Nota: <strong>${med?.NumNota||'Pendente (feche o mês)'}</strong> ·
+          Vencimento: <strong>${cfFmtD(med?.Vencimento||'')}</strong> ·
+          Total: <strong style="color:var(--acc)">${cfFmt(med?.ValorTotal||0)}</strong>
+        </div>
+      </div>
+    </div>
+    <div class="cf-nd-doc">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+        <div><div style="font-size:13px;font-weight:700">[EMPRESA EMITENTE]</div><div style="font-size:10px;color:#555">Configurada em Sistema → Empresa</div></div>
+        <div style="text-align:right"><div style="font-size:15px;font-weight:700">NOTA DE DÉBITO</div><div style="font-size:11px;color:#555">Nº ${med?.NumNota||'—'}</div><div style="font-size:10px;color:#555">Competência: ${cfMesLabel(mes)}</div></div>
+      </div>
+      <div style="background:#f5f5f5;padding:8px 10px;border-radius:5px;margin-bottom:10px;font-size:10px">
+        <div style="font-weight:700;margin-bottom:2px">DESTINATÁRIO</div>
+        <div><strong>${ct.NomeCliente||'—'}</strong> · ${ct.DocCliente||''}</div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:10px;margin-bottom:8px">
+        <thead><tr style="background:#f0f0f0">${['Descrição','Competência','Filiais','Volume','Valor/Un','Total'].map(h=>`<th style="padding:5px 7px;border:1px solid #ccc;text-align:left">${h}</th>`).join('')}</tr></thead>
+        <tbody><tr>
+          <td style="padding:5px 7px;border:1px solid #ccc">Locação de Frota — ${ct.NContrato}</td>
+          <td style="padding:5px 7px;border:1px solid #ccc">${cfMesLabel(mes)}</td>
+          <td style="padding:5px 7px;border:1px solid #ccc;font-family:monospace">${filiaisStr}</td>
+          <td style="padding:5px 7px;border:1px solid #ccc;text-align:right">${cfFmtN(med?.VolumeMedido||0)}</td>
+          <td style="padding:5px 7px;border:1px solid #ccc;text-align:right">${cfFmt(ct.ValorPorUnidade)}</td>
+          <td style="padding:5px 7px;border:1px solid #ccc;text-align:right"><strong>${cfFmt(med?.ValorTotal||0)}</strong></td>
+        </tr></tbody>
+      </table>
+      <div style="background:#e8f5e9;padding:8px 12px;border-radius:5px;display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:10px">
+        <span>TOTAL A PAGAR</span><span>${cfFmt(med?.ValorTotal||0)}</span>
+      </div>
+      <div style="font-size:10px;color:#555;margin-bottom:12px">Vencimento: <strong>${cfFmtD(med?.Vencimento||'')}</strong></div>
+      <div style="display:flex;justify-content:space-between;margin-top:20px;font-size:10px">
+        <div style="text-align:center;width:45%"><div style="border-top:1px solid #aaa;padding-top:4px;margin-top:30px">Emitente</div></div>
+        <div style="text-align:center;width:45%"><div style="border-top:1px solid #aaa;padding-top:4px;margin-top:30px">Destinatário (ciente)</div></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── MODAIS ────────────────────────────────────────────────────
+function cfModalR1(){
+  const m = document.createElement('div'); m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:480px">
+    <div class="modal-header"><h2>📦 Atualizar Tabela de Produtos (R1)</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div class="cf-ib cf-ib-warn">⚠ Os fatores serão substituídos. Histórico mantido. Cálculos realizados não são afetados.</div>
+      <div style="border:1.5px dashed rgba(26,143,255,.3);background:rgba(26,143,255,.04);border-radius:10px;padding:20px;text-align:center;cursor:pointer" onclick="document.getElementById('cf-r1-file').click()">
+        <div style="font-size:24px;margin-bottom:8px">📄</div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px">Selecionar arquivo R1 (CSV)</div>
+        <div style="font-size:10px;color:var(--txt2)">r_PW01084C_JOAB_XXXXXXXX.csv</div>
+      </div>
+      <input type="file" id="cf-r1-file" accept=".csv" style="display:none" onchange="cfImportarR1(this)">
+      <div id="cf-r1-status"></div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove();});
+}
+
+async function cfImportarR1(input){
+  const file=input.files[0];if(!file)return;
+  const st=document.getElementById('cf-r1-status');
+  st.innerHTML='<div style="text-align:center;padding:8px;font-size:11px">⏳ Importando...</div>';
+  const fd=new FormData();fd.append('file',file);
+  const r=await fetch('/api/frota-r1/importar',{method:'POST',body:fd}).then(r=>r.json()).catch(()=>null);
+  if(r?.ok){
+    st.innerHTML=`<div class="cf-ib cf-ib-ok" style="margin-top:8px">✓ ${r.total.toLocaleString('pt-BR')} produtos importados · versão ${r.versao}</div>`;
+    toast(`✓ R1 importado: ${r.total.toLocaleString('pt-BR')} produtos`);
+    setTimeout(()=>document.querySelector('.modal-bg')?.remove(),1500);
+  } else {
+    st.innerHTML=`<div class="cf-ib cf-ib-warn">✗ Erro: ${r?.error||'falha'}</div>`;
+  }
+}
+
+async function cfModalNovo(){
+  const clientes = await api('/clientes?status=Ativo').catch(()=>[]);
+  const veiculos = await api('/veiculos').catch(()=>[]);
+  let filiais_novo = [];
+  let veiculos_novo = [];
+
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:660px;margin-top:20px">
+    <div class="modal-header"><h2>Novo Contrato de Frota</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Dados do contrato</div>
+      <div class="cf-g2" style="margin-bottom:10px">
+        <div class="fgp ff">
+          <label class="fl">Cliente *</label>
+          <select class="fs" id="novo-cliente">
+            <option value="">— Selecione —</option>
+            ${(clientes||[]).map(c=>`<option value="${c.ID}">${c.Razao||c.Fantasia||c.Nome||'—'}</option>`).join('')}
+          </select>
+        </div>
+        <div class="fgp"><label class="fl">Data início *</label><input class="fi" type="date" id="novo-ini" value="${new Date().toISOString().slice(0,10)}"></div>
+        <div class="fgp"><label class="fl">Data fim *</label><input class="fi" type="date" id="novo-fim"></div>
+        <div class="fgp"><label class="fl">Tipo de medição *</label>
+          <select class="fi" id="novo-tipo"><option value="HL">Hectolitro (HL)</option><option value="TON">Tonelada (TON)</option><option value="KM">Quilômetro (KM)</option><option value="UN">Unidade (UN)</option></select>
+        </div>
+        <div class="fgp"><label class="fl">Valor por unidade (R$) *</label><input class="fi" type="number" id="novo-valor" placeholder="0,00" step="0.01"></div>
+        <div class="fgp ff"><label class="fl">Observações</label><input class="fi" id="novo-obs" placeholder="Opcional..."></div>
+      </div>
+      <!-- Filiais (tags) -->
+      <div style="border-top:0.5px solid var(--bdr);padding-top:10px;margin-bottom:10px">
+        <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;margin-bottom:2px">Código(s) de filial no relatório R2</div>
+        <div style="font-size:10px;color:var(--txt2);margin-bottom:6px">Informe o(s) código(s) de filial do CSV que pertencem a este cliente</div>
+        <div class="cf-tag-wrap" id="filiais-wrap" onclick="document.getElementById('filial-input').focus()">
+          <input class="cf-tag-input" id="filial-input" placeholder="código..." 
+            onkeydown="cfAddFilialTag(event)" style="flex:1">
+        </div>
+        <div style="font-size:10px;color:var(--txt3);margin-top:3px">Digite o código e pressione Enter para adicionar</div>
+      </div>
+      <!-- Veículos -->
+      <div style="border-top:0.5px solid var(--bdr);padding-top:10px;margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase">Veículos vinculados *</div>
+          <button class="btn btn-s" style="padding:2px 8px;font-size:10px" onclick="cfModalAddVeiculoNovo(${JSON.stringify(veiculos||[]).replace(/"/g,'&quot;')})">+ Adicionar</button>
+        </div>
+        <div id="veiculos-novo-list"><div style="font-size:11px;color:var(--txt3);padding:8px 0">Nenhum veículo vinculado</div></div>
+      </div>
+      <div id="novo-summary" style="background:rgba(0,217,148,.06);border:0.5px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 12px;font-size:11px;color:var(--acc);margin-bottom:8px">
+        Preencha os dados para ver o resumo
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn btn-p" onclick="cfCriarContrato()">✓ Criar Contrato</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove();});
+
+  // Tag functions  
+  window._cf_filiais_novo = [];
+  window._cf_veiculos_novo = [];
+
+  window.cfAddFilialTag = function(e){
+    if(e.key!=='Enter'&&e.key!==',') return;
+    e.preventDefault();
+    const val=e.target.value.trim().padStart(4,'0');
+    if(!val||window._cf_filiais_novo.includes(val)) return;
+    window._cf_filiais_novo.push(val);
+    const tag=document.createElement('div');tag.className='cf-tag';
+    tag.innerHTML=`${val}<button class="cf-tag-x" onclick="this.parentElement.remove();window._cf_filiais_novo=window._cf_filiais_novo.filter(f=>f!=='${val}');cfAtualizarResumo()">×</button>`;
+    const inp=document.getElementById('filial-input');
+    inp.parentElement.insertBefore(tag,inp);
+    inp.value='';
+    cfAtualizarResumo();
+  };
+
+  window.cfAtualizarResumo=function(){
+    const ini=document.getElementById('novo-ini')?.value||'';
+    const fim=document.getElementById('novo-fim')?.value||'';
+    const tipo=document.getElementById('novo-tipo')?.value||'HL';
+    const val=parseFloat(document.getElementById('novo-valor')?.value||0);
+    const meses=ini&&fim?Math.ceil((new Date(fim)-new Date(ini))/(30*24*3600*1000)):0;
+    const nv=window._cf_veiculos_novo?.length||0;
+    const nf=window._cf_filiais_novo?.length||0;
+    const s=document.getElementById('novo-summary');
+    if(s) s.textContent=`✓ ${meses} meses · Filiais: ${nf?window._cf_filiais_novo.join(', '):'—'} · ${nv} veículo(s) · R$ ${val.toFixed(2).replace('.',',')}/${tipo}`;
+  };
+  ['novo-ini','novo-fim','novo-tipo','novo-valor'].forEach(id=>document.getElementById(id)?.addEventListener('input',cfAtualizarResumo));
+}
+
+async function cfCriarContrato(){
+  const d={
+    ID_Cliente:parseInt(document.getElementById('novo-cliente')?.value||0),
+    DataInicio:document.getElementById('novo-ini')?.value||'',
+    DataFim:document.getElementById('novo-fim')?.value||'',
+    TipoMedicao:document.getElementById('novo-tipo')?.value||'HL',
+    ValorPorUnidade:parseFloat(document.getElementById('novo-valor')?.value||0),
+    Observacoes:document.getElementById('novo-obs')?.value||'',
+    filiais:window._cf_filiais_novo||[],
+    veiculos:window._cf_veiculos_novo||[],
+  };
+  if(!d.ID_Cliente) return toast('Selecione o cliente','er');
+  if(!d.DataInicio||!d.DataFim) return toast('Informe as datas','er');
+  if(!d.ValorPorUnidade) return toast('Informe o valor por unidade','er');
+  const r=await api('/contratos-frota',{method:'POST',body:JSON.stringify(d)});
+  if(!r||r.error) return toast(r?.error||'Erro','er');
+  toast(`✅ Contrato ${r.NContrato} criado!`);
+  document.querySelector('.modal-bg')?.remove();
+  await cfAbrirContrato(r.id);
+}
+
+async function cfModalFechar(mes){
+  const m=document.createElement('div');m.className='modal-bg';
+  const med=(_CF.contrato?.medicoes||[]).find(x=>x.MesReferencia===mes);
+  m.innerHTML=`<div class="modal" style="max-width:440px">
+    <div class="modal-header"><h2>Fechar mês — ${cfMesLabel(mes)}</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div class="cf-ib cf-ib-blue">ℹ Ao fechar, o volume é consolidado, o aluguel é distribuído por veículo e a Nota de Débito é liberada.</div>
+      <div style="background:var(--bg2);border-radius:8px;padding:12px;font-size:12px;margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="color:var(--txt2)">Volume</span><strong>${cfFmtN(med?.VolumeMedido||0)} ${_CF.contrato?.TipoMedicao||''}</strong></div>
+        <div style="display:flex;justify-content:space-between"><span style="color:var(--txt2)">Valor total</span><strong style="color:var(--acc)">${cfFmt(med?.ValorTotal||0)}</strong></div>
+      </div>
+      <div class="fgp"><label class="fl">Vencimento da Nota de Débito</label><input class="fi" type="date" id="fechar-venc"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+        <button class="btn btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn btn-p" onclick="cfFecharMes('${mes}')">✓ Fechar mês</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove();});
+}
+
+async function cfFecharMes(mes){
+  const venc=document.getElementById('fechar-venc')?.value||'';
+  const r=await api(`/contratos-frota/${_CF.contrato.ID}/medicoes/${mes}/fechar`,{method:'POST',body:JSON.stringify({Vencimento:venc})});
+  if(!r||r.error) return toast(r?.error||'Erro','er');
+  toast(`✅ Mês fechado · Nota: ${r.NumNota}`);
+  document.querySelector('.modal-bg')?.remove();
+  // Refresh
+  const fresh=await api(`/contratos-frota/${_CF.contrato.ID}`);
+  if(fresh&&!fresh.error) _CF.contrato=fresh;
+  cfNav('nd',{medicaoMes:mes});
+}
+
+async function cfDesvincularVeiculo(vid){
+  if(!confirm('Desvincular este veículo?')) return;
+  const r=await api(`/contratos-frota/${_CF.contrato.ID}/veiculos/${vid}`,{method:'DELETE'});
+  if(!r||r.error) return toast(r?.error||'Erro','er');
+  toast('Veículo desvinculado');
+  const fresh=await api(`/contratos-frota/${_CF.contrato.ID}`);
+  if(fresh&&!fresh.error) _CF.contrato=fresh;
+  cfRenderVeic();
+}
+
+async function cfModalVeiculo(){
+  const veiculos=await api('/veiculos').catch(()=>[]);
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:480px">
+    <div class="modal-header"><h2>Vincular veículo</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div class="fgp"><label class="fl">Veículo</label>
+        <select class="fs" id="vei-sel">
+          <option value="">— Selecione —</option>
+          ${(veiculos||[]).map(v=>`<option value="${v.ID}" data-cap="${v.CapacidadeNominal||0}" data-ano="${v.AnoFab||v.AnoFabricacao||0}">${v.Placa} — ${v.Marca||''} ${v.Modelo||''}</option>`).join('')}
+        </select>
+      </div>
+      <div class="cf-g2">
+        <div class="fgp"><label class="fl">Capacidade nominal (snapshot)</label><input class="fi" type="number" id="vei-cap" step="0.01"></div>
+        <div class="fgp"><label class="fl">Ano fabricação (snapshot)</label><input class="fi" type="number" id="vei-ano"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn btn-p" onclick="cfVincularVeiculo()">✓ Vincular</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove();});
+  document.getElementById('vei-sel')?.addEventListener('change',function(){
+    const opt=this.options[this.selectedIndex];
+    if(opt){document.getElementById('vei-cap').value=opt.dataset.cap||'';document.getElementById('vei-ano').value=opt.dataset.ano||'';}
+  });
+}
+
+async function cfVincularVeiculo(){
+  const vid=parseInt(document.getElementById('vei-sel')?.value||0);
+  const cap=parseFloat(document.getElementById('vei-cap')?.value||0);
+  const ano=parseInt(document.getElementById('vei-ano')?.value||0);
+  if(!vid) return toast('Selecione o veículo','er');
+  const r=await api(`/contratos-frota/${_CF.contrato.ID}/veiculos`,{method:'POST',body:JSON.stringify({ID_Veiculo:vid,CapacidadeNominal:cap,AnoFabricacao:ano})});
+  if(!r||r.error) return toast(r?.error||'Erro','er');
+  toast('Veículo vinculado!');
+  document.querySelector('.modal-bg')?.remove();
+  const fresh=await api(`/contratos-frota/${_CF.contrato.ID}`);
+  if(fresh&&!fresh.error) _CF.contrato=fresh;
+  cfRenderVeic();
+}
+</script>

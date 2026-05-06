@@ -1,0 +1,3308 @@
+<script>
+async function cadveiculos(){
+  document.getElementById('tb-actions').innerHTML=`<button class="btn btn-p" onclick="novoVeiculo()">+ Novo</button>`+
+    `<button class="btn btn-s" onclick="exportarVeiculos()" title="Exportar CSV com todas as colunas">⬇️ Exportar</button>`;
+  const data=await api('/veiculos');
+  renderVeiculos(data);
+}
+function renderVeiculos(data){
+  const rows=data.map(v=>`<tr>
+    <td><strong style="font-family:Syne;letter-spacing:1px">${v.Placa||'—'}</strong></td>
+    <td>${v.Segmento ? `<span class="badge bg-b" style="font-size:10px">${v.Segmento}</span>` : '<span style="color:var(--txt3)">—</span>'}</td>
+    <td>${v.GrupoVeiculoNome ? `<span style="display:inline-flex;align-items:center;gap:4px;background:${v.GrupoVeiculoCor||'#00d994'}22;color:${v.GrupoVeiculoCor||'#00d994'};font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px"><span style="width:6px;height:6px;border-radius:50%;background:${v.GrupoVeiculoCor||'#00d994'};display:inline-block"></span>${v.GrupoVeiculoNome}</span>` : '<span style="color:var(--txt3)">—</span>'}</td>
+    <td>${v.Marca||''} ${v.Modelo||''}</td>
+    <td>${v.AnoFab||'—'}/${v.AnoModelo||'—'}</td>
+    <td>${sBadge(v.Status)}</td>
+    <td style="color:var(--txt2)">${v.NomeCliente||'—'}</td>
+    <td style="color:var(--acc);font-weight:600">${fmt(v.Valor)}</td>
+    <td><div style="display:flex;gap:3px">
+      <button class="btn btn-s btn-sm" onclick="extratoVeiculo(${v.ID})" title="Extrato / Conta Corrente">📊</button>
+      <button class="btn btn-s btn-sm" onclick="editVeiculo(${v.ID})">✏️</button>
+      <button class="btn btn-d btn-sm" onclick="delVeiculo(${v.ID})">🗑</button>
+    </div></td></tr>`).join('')||'<tr><td colspan="8"><div class="empty"><div class="ei">🚛</div><p>Nenhum veículo</p></div></td></tr>';
+  document.getElementById('content').innerHTML=`<div class="fa">
+    <div class="filters">
+      <button class="fb act" onclick="filtVeic('')">Todos (${data.length})</button>
+      <button class="fb" onclick="filtVeic('Disponivel')">✅ Disponíveis</button>
+      <button class="fb" onclick="filtVeic('Locado')">🔑 Locados</button>
+      <button class="fb" onclick="filtVeic('Manutencao')">🔧 Manutenção</button>
+      <button class="fb" onclick="filtVeic('A venda')">🏷️ À Venda</button>
+    </div>
+    <div class="tc">
+      <div class="th"><div class="sb">🔍<input placeholder="Placa, modelo, marca..." oninput="buscaVeic(this.value)"></div></div>
+      <div class="ovf"><table><thead><tr><th>Placa</th><th>Segmento</th><th>Grupo</th><th>Marca/Modelo</th><th>Ano</th><th>Status</th><th>Cliente</th><th>Valor</th><th>Ações</th></tr></thead>
+        <tbody id="vei-tb">${rows}</tbody></table></div>
+    </div></div>`;
+}
+async function filtVeic(st){
+  document.querySelectorAll('.fb').forEach(b=>b.classList.remove('act'));
+  event?.currentTarget?.classList.add('act');
+  const data=await api('/veiculos?status='+encodeURIComponent(st));
+  document.getElementById('vei-tb').innerHTML=data.map(v=>`<tr>
+    <td><strong>${v.Placa}</strong></td><td>${v.TipoVeiculo||'—'}</td>
+    <td>${v.Marca} ${v.Modelo}</td><td>${v.AnoFab}/${v.AnoModelo}</td>
+    <td>${sBadge(v.Status)}</td><td>${v.NomeCliente||'—'}</td>
+    <td style="color:var(--acc)">${fmt(v.Valor)}</td>
+    <td><button class="btn btn-s btn-sm" onclick="editVeiculo(${v.ID})">✏️</button></td>
+  </tr>`).join('')||'<tr><td colspan="8"><div class="empty"><p>Nenhum</p></div></td></tr>';
+}
+async function buscaVeic(q){
+  const data=await api('/veiculos?q='+encodeURIComponent(q));
+  document.getElementById('vei-tb').innerHTML=data.map(v=>`<tr>
+    <td><strong>${v.Placa}</strong></td><td>${v.TipoVeiculo||'—'}</td>
+    <td>${v.Marca} ${v.Modelo}</td><td>${v.AnoFab}/${v.AnoModelo}</td>
+    <td>${sBadge(v.Status)}</td><td>${v.NomeCliente||'—'}</td>
+    <td style="color:var(--acc)">${fmt(v.Valor)}</td>
+    <td><button class="btn btn-s btn-sm" onclick="editVeiculo(${v.ID})">✏️</button></td>
+  </tr>`).join('')||'<tr><td colspan="8"><div class="empty"><p>Sem resultados</p></div></td></tr>';
+}
+function fmVeiculo(d={}) {
+  const comb  = ['Diesel','Flex','Gasolina','Etanol','Elétrico','Híbrido'];
+  const stats = ['Disponivel','Locado','Manutencao','A venda','Inativo'];
+  const conds = ['','À Vista','2x','3x','4x','5x','6x','10x','12x','18x','24x','36x','48x','60x','Personalizado'];
+
+  const condOpts = conds.map(c =>
+    `<option value="${c}"${d.CondicaoPagamento===c?' selected':''}>${c||'-- Sem parcelamento --'}</option>`
+  ).join('');
+
+  return `
+<div style="max-height:75vh;overflow-y:auto;padding-right:2px">
+
+  <!-- BLOCO 1: BUSCA FIPE -->
+  <div style="background:linear-gradient(135deg,rgba(0,217,148,.07),rgba(26,140,255,.04));border:1px solid rgba(0,217,148,.22);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--acc);letter-spacing:1px;margin-bottom:8px">🔍 BUSCAR NA TABELA FIPE</div>
+    <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">
+      <div style="flex:1;min-width:140px">
+        <label class="fl">Código FIPE</label>
+        <input class="fi" id="vf-cod" placeholder="ex: 004278-1"
+          style="font-family:monospace;text-transform:uppercase;letter-spacing:1px"
+          oninput="this.value=this.value.toUpperCase()"
+          onkeydown="if(event.key==='Enter')vfBuscarCodigo()">
+      </div>
+      <button class="btn btn-p" style="height:36px;padding:0 16px;font-size:12px" onclick="vfBuscarCodigo()">🔍 Buscar</button>
+    </div>
+    <!-- Catálogo local -->
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+      <span style="font-size:11px;color:var(--txt3)">ou selecionar do catálogo local:</span>
+    </div>
+    <select class="fs" id="vf-catalogo" onchange="vfUsarCatalogo(this.value)" style="width:100%">
+      <option value="">-- Selecionar veículo do catálogo FIPE --</option>
+    </select>
+    <!-- Resultado da busca -->
+    <div id="vf-fipe-resultado" style="margin-top:8px"></div>
+  </div>
+
+  <!-- BLOCO 2: IDENTIFICAÇÃO -->
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">🚗 IDENTIFICAÇÃO DO VEÍCULO</div>
+    <div class="fg">
+      <div class="fgp"><label class="fl">Categoria FIPE</label>
+        <input class="fi" id="v-cat" value="${d.CategoriaFIPE||''}" placeholder="Ex: Automóveis, Motos, Caminhões"></div>
+      <div class="fgp"><label class="fl">Tipo de Veículo</label>
+        <select class="fs" id="v-tipo">
+          <option value="">-- Selecione --</option>
+          <option value="Moto"${(d.TipoVeiculo||'')==='Moto'?' selected':''}>🏍 Moto</option>
+          <option value="Carro"${(d.TipoVeiculo||'')==='Carro'?' selected':''}>🚗 Carro</option>
+          <option value="Caminhão"${(d.TipoVeiculo||'')==='Caminhão'?' selected':''}>🚛 Caminhão</option>
+          <option value="Ônibus"${(d.TipoVeiculo||'')==='Ônibus'?' selected':''}>🚌 Ônibus</option>
+          <option value="Van"${(d.TipoVeiculo||'')==='Van'?' selected':''}>🚐 Van / Utilitário</option>
+          <option value="Pickup"${(d.TipoVeiculo||'')==='Pickup'?' selected':''}>🛻 Pickup</option>
+          <option value="Trator"${(d.TipoVeiculo||'')==='Trator'?' selected':''}>🚜 Trator</option>
+        </select></div>
+      <div class="fgp"><label class="fl" style="color:var(--acc2);font-weight:700">Segmento ★</label>
+        <select class="fs" id="v-segmento">
+          <option value="">-- Selecione o segmento --</option>
+        </select></div>
+      <div class="fgp"><label class="fl">Grupo de Veículo</label>
+        <select class="fs" id="v-grupo">
+          <option value="">-- Selecione --</option>
+        </select></div>
+      <div class="fgp"><label class="fl">Marca *</label>
+        <input class="fi" id="v-marca" value="${d.Marca||''}"></div>
+      <div class="fgp"><label class="fl">Modelo *</label>
+        <input class="fi" id="v-modelo" value="${d.Modelo||''}"></div>
+      <div class="fgp ff"><label class="fl">Descrição Completa</label>
+        <input class="fi" id="v-desc" value="${d.Descricao||''}" placeholder="Ex: Hilux 2.8 TDI CD SRX 4x4 AT"></div>
+      <div class="fgp"><label class="fl">Código FIPE</label>
+        <input class="fi" id="v-fipe" value="${d.CodgoFIPE||''}" style="font-family:monospace"></div>
+      <div class="fgp"><label class="fl" style="color:var(--acc);font-size:10px">💰 VALOR TABELA FIPE</label>
+        <input class="fi" id="v-valor-fipe-ref" value="${d.ValorFIPE||''}" placeholder="Preenchido auto pela busca" readonly
+          style="background:rgba(0,217,148,.05);color:var(--acc);font-weight:600"></div>
+    </div>
+  </div>
+
+  <!-- BLOCO 3: DADOS TÉCNICOS -->
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">🔧 DADOS TÉCNICOS</div>
+    <div class="fg">
+      <div class="fgp"><label class="fl">Placa <span style="color:var(--txt3);font-weight:400">(opcional)</span></label>
+        <input class="fi" id="v-placa" value="${d.Placa||''}"
+          style="text-transform:uppercase;font-family:monospace;font-weight:700;letter-spacing:2px"
+          oninput="this.value=this.value.toUpperCase()"></div>
+      <div class="fgp"><label class="fl">Chassi <span style="color:var(--acc);font-size:10px">★ ÚNICO</span></label>
+        <input class="fi" id="v-chassis" value="${d.Chassis||''}" style="font-family:monospace"
+          placeholder="17 caracteres — obrigatório p/ financiamento"></div>
+      <div class="fgp"><label class="fl">Renavam</label>
+        <input class="fi" id="v-renavan" value="${d.Renavan||''}" style="font-family:monospace"></div>
+      <div class="fgp"><label class="fl">Ano Fabricação</label>
+        <input class="fi" id="v-anof" type="number" value="${d.AnoFab||''}"></div>
+      <div class="fgp"><label class="fl">Ano Modelo</label>
+        <input class="fi" id="v-anom" type="number" value="${d.AnoModelo||''}"></div>
+      <div class="fgp"><label class="fl">Cor</label>
+        <input class="fi" id="v-cor" value="${d.Cor||''}"></div>
+      <div class="fgp"><label class="fl">Combustível</label>
+        <select class="fs" id="v-comb">${comb.map(c=>`<option${d.Combustivel===c?' selected':''}>${c}</option>`).join('')}</select></div>
+      <div class="fgp"><label class="fl">Cap. Carga (ton)</label>
+        <input class="fi" id="v-cap" type="number" step="0.1" value="${d.CapCargaTon||''}"></div>
+      <div class="fgp"><label class="fl">Cap. Caixas (un)</label>
+        <input class="fi" id="v-capcaixas" type="number" min="0" step="1" value="${d.CapCaixas||''}" placeholder="Qtd. caixas"></div>
+      <div class="fgp"><label class="fl">Status</label>
+        <select class="fs" id="v-status">${stats.map(s=>`<option${d.Status===s?' selected':''}>${s}</option>`).join('')}</select></div>
+    </div>
+  </div>
+
+  <!-- BLOCO 4b: FORNECEDOR -->
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">🏢 FORNECEDOR DO VEÍCULO</div>
+    <!-- Seleção do cadastro -->
+    <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px">
+      <div style="flex:1">
+        <label class="fl">Selecionar do Cadastro</label>
+        <select class="fs" id="v-forn-sel" onchange="vfSelecionarFornecedor(this.value)">
+          <option value="">-- Selecione um fornecedor cadastrado --</option>
+        </select>
+      </div>
+      <button class="btn btn-s" style="height:36px;padding:0 12px;font-size:11px;white-space:nowrap" onclick="vfLimparFornecedor()" title="Limpar seleção">✕ Limpar</button>
+    </div>
+    <!-- Campos exibidos/editáveis -->
+    <div class="fg">
+      <div class="fgp"><label class="fl" style="font-size:10px;color:var(--txt3)">CNPJ / CPF</label>
+        <input class="fi" id="v-forn-cnpj" value="${d.FornecedorCNPJ||''}" placeholder="Preenchido ao selecionar"
+          style="background:rgba(26,140,255,.04);color:var(--txt2);font-family:monospace"
+          oninput="vfMascaraCNPJ(this)"></div>
+      <div class="fgp ff"><label class="fl" style="font-size:10px;color:var(--txt3)">Razão Social</label>
+        <input class="fi" id="v-forn-razao" value="${d.FornecedorRazao||''}" placeholder="Preenchido ao selecionar"
+          style="background:rgba(26,140,255,.04);color:var(--txt2)"></div>
+    </div>
+    <div style="font-size:10px;color:var(--txt3);margin-top:4px">💡 Selecione do cadastro ou preencha manualmente. Os dados ficam vinculados ao veículo.</div>
+  </div>
+
+  <!-- BLOCO 4: NOTA FISCAL / COMPRA -->
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">📄 NOTA FISCAL / AQUISIÇÃO</div>
+    <div class="fg">
+      <div class="fgp"><label class="fl">Nº NF</label>
+        <input class="fi" id="v-nf" value="${d.NF||''}"></div>
+      <div class="fgp"><label class="fl">Valor da NF (R$)</label>
+        <input class="fi" id="v-vlrnf" type="number" step="0.01" value="${d.ValorNF||''}"
+          oninput="fmCalcValor()" placeholder="Valor bruto da NF"></div>
+      <div class="fgp"><label class="fl" style="color:#f9a825">Desconto do Fornecedor (R$)</label>
+        <input class="fi" id="v-desconto" type="number" step="0.01" value="${d.VlrDesconto||0}"
+          oninput="fmCalcValor()" style="border-color:rgba(249,168,37,.4)"></div>
+      <div class="fgp ff" id="fm-desc-modalidade" style="display:${(d.VlrDesconto||0)>0?'block':'none'}">
+        <label class="fl" style="color:#b8860b">Modalidade do desconto</label>
+        <div style="display:flex;gap:12px;margin-top:4px">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer">
+            <input type="radio" name="v-desc-modo" value="receber"
+              ${(d.DescontoModalidade||'liquido')==='receber'?'checked':''}>
+            Fornecedor transferirá depois
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer">
+            <input type="radio" name="v-desc-modo" value="liquido"
+              ${(d.DescontoModalidade||'liquido')==='liquido'?'checked':''}>
+            Já pago o valor líquido
+          </label>
+        </div>
+      </div>
+      <div class="fgp"><label class="fl" style="color:var(--acc2)">Valor Líquido (R$) *</label>
+        <input class="fi" id="v-valor" type="number" step="0.01" value="${d.Valor||''}"
+          oninput="previewParcelas()" style="background:rgba(0,217,148,.06);color:var(--acc2);font-weight:700"></div>
+      <div class="fgp"><label class="fl">Data Faturamento</label>
+        <input class="fi" id="v-dtfat" type="date" value="${d.DataFaturamento||''}"></div>
+      <div class="fgp"><label class="fl">Data Chegada</label>
+        <input class="fi" id="v-dtcheg" type="date" value="${d.DataChegada||''}"></div>
+    </div>
+  </div>
+
+  <!-- BLOCO 5: CONDIÇÃO DE PAGAMENTO -->
+  <div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:14px 16px">
+    <div style="font-size:11px;font-weight:700;color:var(--acc2);letter-spacing:1px;margin-bottom:10px">💳 CONDIÇÃO DE PAGAMENTO</div>
+    <div class="fg">
+      <div class="fgp"><label class="fl">Forma de Pagamento</label>
+        <select class="fs" id="v-cond" onchange="togglePagamento(this.value)">
+          <option value="">-- Não definido --</option>
+          <option value="A Vista"${d.CondicaoPagamento==='A Vista'?' selected':''}>💵 À Vista → Contas a Pagar</option>
+          <option value="Parcelado"${d.CondicaoPagamento==='Parcelado'?' selected':''}>📋 Parcelado → Contas a Pagar</option>
+          <option value="Financiado"${d.CondicaoPagamento==='Financiado'?' selected':''}>🏦 Financiado → Vínculo com Contrato</option>
+        </select></div>
+      <div class="fgp" id="fp-nparcelas" style="display:none">
+        <label class="fl">Nº de Parcelas</label>
+        <input class="fi" id="v-nparcelas" type="number" min="2" max="120" value="${d.NumeroParcelas||2}"
+          oninput="previewParcelas()"></div>
+      <div class="fgp" id="fp-d1p">
+        <label class="fl">Data 1ª Parcela / Pagamento</label>
+        <input class="fi" id="v-d1p" type="date" value="${d.DataPrimeiraParcela||''}"></div>
+    </div>
+    <div id="fp-preview" style="margin-top:6px"></div>
+    <div id="fp-info-financiado" style="display:none;margin-top:8px;background:rgba(0,217,148,.08);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--acc)">
+      🏦 Ao salvar, o sistema abrirá o formulário de vínculo com contrato de financiamento para geração das parcelas de amortização e juros.
+    </div>
+  </div>
+
+</div>`;
+}
+
+// ── FIPE helpers dentro do form de veículo ─────────────────────────────────
+async function vfCarregarCatalogo() {
+  // Popula o select do catálogo local
+  const cats = await api('/fipe/catalogo');
+  const sel = document.getElementById('vf-catalogo');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">-- Selecionar veículo do catálogo FIPE --</option>' +
+    cats.map(v => `<option value="${v.ID}" data-json='${JSON.stringify(v)}'>${v.Marca} ${v.Modelo} (${v.AnoModelo||'?'}) — ${v.CodFipe}</option>`).join('');
+}
+
+function vfUsarCatalogo(id) {
+  if (!id) return;
+  const sel = document.getElementById('vf-catalogo');
+  const opt = sel?.querySelector(`option[value="${id}"]`);
+  if (!opt) return;
+  try {
+    const v = JSON.parse(opt.getAttribute('data-json'));
+    vfPreencherFormFIPE(v);
+  } catch(e) { console.error(e); }
+}
+
+async function vfBuscarCodigo() {
+  const cod = document.getElementById('vf-cod')?.value?.trim();
+  if (!cod) return toast('Digite o código FIPE', 'er');
+
+  const res = document.getElementById('vf-fipe-resultado');
+  if (res) res.innerHTML = '<div style="font-size:11px;color:var(--txt3)"><span style="display:inline-block;animation:spin 1s linear infinite">⟳</span> Consultando FIPE...</div>';
+
+  // Tentar nos 3 tipos
+  for (const tipo of ['cars','motorcycles','trucks']) {
+    const anos = await fipeApi(`/${tipo}/${cod}/years`);
+    if (Array.isArray(anos) && anos.length > 0) {
+      const det = await fipeApi(`/${tipo}/${cod}/years/${anos[0].code}`);
+      if (det && det.brand) {
+        const TIPO_PT = { cars:'Automóveis/Utilitários', motorcycles:'Motos', trucks:'Caminhões/Ônibus' };
+        const TIPO_LABEL = { cars:'Automóvel', motorcycles:'Moto', trucks:'Caminhão/Ônibus' };
+        if (res) res.innerHTML = `<div style="background:rgba(0,217,148,.08);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div>
+            <div style="font-weight:700;color:var(--txt);font-size:13px">${det.brand} — ${det.model}</div>
+            <div style="font-size:11px;color:var(--txt3);margin-top:2px">${TIPO_LABEL[tipo]} · ${det.modelYear} · ${det.fuel} · <span style="color:var(--acc);font-weight:600">${det.price||'—'}</span></div>
+          </div>
+          <button class="btn btn-p btn-sm" onclick="vfAplicarFIPE(${JSON.stringify({...det,tipoId:tipo,categoriaFIPE:TIPO_PT[tipo]}).replace(/"/g,'&quot;')})">
+            ✅ Usar esses dados
+          </button>
+        </div>`;
+        return;
+      }
+    }
+  }
+  if (res) res.innerHTML = `<div style="color:#ff6b6b;font-size:12px">❌ Código não encontrado. Verifique o formato (ex: 004278-1)</div>`;
+}
+
+function vfAplicarFIPE(det) {
+  vfPreencherFormFIPE({
+    CodFipe:       det.codeFipe,
+    CategoriaFIPE: det.categoriaFIPE || '',
+    TipoVeiculo:   det.tipoId === 'cars' ? 'Carro' : det.tipoId === 'motorcycles' ? 'Moto' : 'Caminhão',
+    Marca:         det.brand,
+    Modelo:        det.model,
+    AnoModelo:     det.modelYear,
+    Combustivel:   det.fuel,
+    ValorFIPE:     det.price || '',
+  });
+  const res = document.getElementById('vf-fipe-resultado');
+  if (res) res.innerHTML = `<div style="color:var(--acc);font-size:11px;font-weight:600">✅ Dados preenchidos — ${det.brand} ${det.model}</div>`;
+}
+
+function vfPreencherFormFIPE(v) {
+  const set = (id, val) => { const el = $(id); if (el && val) el.value = val; };
+  set('v-cat',           v.CategoriaFIPE || '');
+  // Normalizar TipoVeiculo para os valores do dropdown
+  const _mapTipo = (t) => {
+    if (!t) return '';
+    const m = {
+      'cars':'Carro','automobil':'Carro','automovel':'Carro','carro':'Carro',
+      'passeio':'Carro','automóvel/utilitário':'Carro','automóveis':'Carro',
+      'motorcycles':'Moto','moto':'Moto','motocicleta':'Moto','motos':'Moto',
+      'trucks':'Caminhão','caminhão':'Caminhão','caminhao':'Caminhão',
+      'caminhões/ônibus':'Caminhão','caminhões':'Caminhão',
+      'ônibus':'Ônibus','onibus':'Ônibus',
+      'van':'Van','utilitário':'Van','utilitario':'Van',
+      'pickup':'Pickup','picape':'Pickup',
+      'trator':'Trator',
+    };
+    return m[t.toLowerCase()] || t;
+  };
+  const tipoEl = document.getElementById('v-tipo');
+  const tipoVal = _mapTipo(v.TipoVeiculo || '');
+  if (tipoEl) {
+    // Try to select matching option
+    const opt = [...tipoEl.options].find(o => o.value === tipoVal);
+    if (opt) tipoEl.value = tipoVal;
+    else if (tipoVal) tipoEl.value = '';
+  }
+  set('v-marca',         v.Marca || '');
+  set('v-modelo',        v.Modelo || '');
+  set('v-desc',          v.Modelo ? `${v.Marca} ${v.Modelo}`.trim() : '');
+  set('v-fipe',          v.CodFipe || '');
+  set('v-comb',          v.Combustivel || '');
+  set('v-anom',          v.AnoModelo || '');
+  set('v-valor-fipe-ref', v.ValorFIPE || '');
+  set('vf-cod',          v.CodFipe || '');
+  const res = document.getElementById('vf-fipe-resultado');
+  if (res) res.innerHTML = `<div style="color:var(--acc);font-size:11px;font-weight:600">✅ ${v.Marca} ${v.Modelo} ${v.AnoModelo||''}</div>`;
+}
+
+// ── Fornecedor — carregar apenas do cadastro de Fornecedores ─────────────────
+async function vfCarregarFornecedores(veiData) {
+  const sel = document.getElementById('v-forn-sel');
+  if (!sel) return;
+  const fornecedores = await api('/clientes?tipo=Fornecedor');
+  const mkOpt = (c) => {
+    const isSel = veiData && (c.CNPJouCPF === veiData.FornecedorCNPJ || c.Razao === veiData.FornecedorRazao);
+    return `<option value="${c.ID}" data-cnpj="${c.CNPJouCPF||''}" data-razao="${(c.Razao||'').replace(/"/g,'&quot;')}"${isSel?' selected':''}>${c.Razao||c.Fantasia||c.CNPJouCPF}</option>`;
+  };
+  let html = '<option value="">-- Selecione um fornecedor cadastrado --</option>';
+  if (fornecedores.length) {
+    html += fornecedores.map(mkOpt).join('');
+  } else {
+    html += '<option value="" disabled>Nenhum fornecedor cadastrado — acesse 🏭 Fornecedores</option>';
+  }
+  sel.innerHTML = html;
+}
+
+function vfSelecionarFornecedor(id) {
+  if (!id) return;
+  const sel  = document.getElementById('v-forn-sel');
+  const opt  = sel?.querySelector(`option[value="${id}"]`);
+  if (!opt) return;
+  const cnpj  = opt.getAttribute('data-cnpj') || '';
+  const razao = opt.getAttribute('data-razao') || opt.textContent.trim();
+  const cnpjEl  = document.getElementById('v-forn-cnpj');
+  const razaoEl = document.getElementById('v-forn-razao');
+  if (cnpjEl)  cnpjEl.value  = cnpj;
+  if (razaoEl) razaoEl.value = razao;
+}
+
+function vfLimparFornecedor() {
+  const sel = document.getElementById('v-forn-sel');
+  if (sel) sel.value = '';
+  const cnpjEl  = document.getElementById('v-forn-cnpj');
+  const razaoEl = document.getElementById('v-forn-razao');
+  if (cnpjEl)  cnpjEl.value  = '';
+  if (razaoEl) razaoEl.value = '';
+}
+
+// ── Segmento — carregar do cadastro dinâmico ──────────────────────────────────
+async function vfCarregarSegmentos(veiData) {
+  const sel = document.getElementById('v-segmento');
+  if (!sel) return;
+  const segs = await api('/segmentos');
+  // SegmentoID tem prioridade; fallback pelo nome para registros antigos
+  const selId   = veiData?.SegmentoID;
+  const selNome = veiData?.Segmento || '';
+  sel.innerHTML = '<option value="">-- Selecione o segmento --</option>' +
+    segs.map(s => {
+      const isSelected = selId ? s.ID === selId : (selNome && s.Nome === selNome);
+      return `<option value="${s.ID}"${isSelected ? ' selected' : ''}>${s.Nome}</option>`;
+    }).join('');
+}
+
+function vfMascaraCNPJ(el) {
+  let v = el.value.replace(/[^0-9]/g,'').slice(0,14);
+  if (v.length <= 11) {
+    v = v.replace(/([0-9]{3})([0-9])/,'$1.$2')
+         .replace(/([0-9]{3})([0-9])/,'$1.$2')
+         .replace(/([0-9]{3})([0-9]{1,2})$/,'$1-$2');
+  } else {
+    v = v.replace(/([0-9]{2})([0-9])/,'$1.$2')
+         .replace(/([0-9]{3})([0-9])/,'$1.$2')
+         .replace(/([0-9]{3})([0-9])/,'$1/$2')
+         .replace(/([0-9]{4})([0-9]{1,2})$/,'$1-$2');
+  }
+  el.value = v;
+}
+
+// ── Condição de pagamento helpers ────────────────────────────────────────────
+function togglePagamento(cond) {
+  const npEl = document.getElementById('fp-nparcelas');
+  const infoFin = document.getElementById('fp-info-financiado');
+  const prev = document.getElementById('fp-preview');
+  if (npEl) npEl.style.display = (cond === 'Parcelado') ? '' : 'none';
+  if (infoFin) infoFin.style.display = (cond === 'Financiado') ? '' : 'none';
+  if (prev && cond === 'Financiado') prev.innerHTML = '';
+  previewParcelas();
+}
+
+function fmCalcValor() {
+  const vlrNF  = parseFloat(document.getElementById('v-vlrnf')?.value)||0;
+  const desc   = parseFloat(document.getElementById('v-desconto')?.value)||0;
+  const elV    = document.getElementById('v-valor');
+  if (elV && vlrNF > 0) elV.value = Math.round((vlrNF-desc)*100)/100;
+  const elMod = document.getElementById('fm-desc-modalidade');
+  if (elMod) elMod.style.display = desc > 0 ? 'block' : 'none';
+  previewParcelas();
+}
+
+function previewParcelas() {
+  const prev = document.getElementById('fp-preview'); if (!prev) return;
+  const cond = $('v-cond')?.value; const vlr = parseFloat($('v-valor')?.value) || 0;
+  const n = parseInt($('v-nparcelas')?.value) || 1; const d1 = $('v-d1p')?.value;
+  if (!cond || !vlr) { prev.innerHTML = ''; return; }
+  const vlrP = (vlr / n).toLocaleString('pt-BR', {minimumFractionDigits:2});
+  prev.innerHTML = `<div style="background:rgba(26,140,255,.08);border-radius:6px;padding:7px 12px;font-size:11px;color:var(--txt2)">
+    <strong style="color:var(--acc2)">Preview:</strong> ${n}x de <strong style="color:var(--txt)">R$ ${vlrP}</strong>
+    ${d1 ? `· 1ª em <strong>${new Date(d1+'T00:00:00').toLocaleDateString('pt-BR')}</strong>` : ''}
+    → Total: <strong style="color:var(--acc)">R$ ${vlr.toLocaleString('pt-BR',{minimumFractionDigits:2})}</strong>
+  </div>`;
+}
+
+// ── Abrir modal novo/editar veículo ──────────────────────────────────────────
+function novoVeiculo() {
+  nvwStart();
+}
+
+// ── WIZARD NOVO VEÍCULO ───────────────────────────────────────────────────────
+let _NVW = {};
+
+function nvwStart() {
+  _NVW = { step:1, fipe:{} };
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-s" onclick="cadveiculos()">← Cancelar</button>';
+  nvwRender();
+}
+
+function nvwRender() {
+  const el = document.getElementById('content');
+  if (!el) return;
+  const steps = [
+    {n:1,label:'Identificação'},
+    {n:2,label:'Dados técnicos'},
+    {n:3,label:'Aquisição'},
+    {n:4,label:'Confirmar'},
+  ];
+  const stepper = `<div style="display:flex;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:4px">` +
+    steps.map((s,i) => {
+      const done  = _NVW.step > s.n;
+      const ativo = _NVW.step === s.n;
+      return `<div style="display:flex;align-items:center;gap:0">` +
+        `<div style="display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:20px;` +
+        `background:${done?'rgba(0,217,148,.15)':ativo?'rgba(0,217,148,.1)':'var(--sur2)'};` +
+        `border:1px solid ${done?'rgba(0,217,148,.4)':ativo?'var(--acc)':'var(--bdr)'}">` +
+        `<span style="width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;` +
+        `font-size:11px;font-weight:700;background:${done?'var(--acc)':ativo?'var(--acc)':'var(--sur)'};` +
+        `color:${done||ativo?'#000':'var(--txt3)'}">${done?'✓':s.n}</span>` +
+        `<span style="font-size:12px;font-weight:${ativo?'700':'400'};color:${done?'var(--acc2)':ativo?'var(--acc)':'var(--txt3)'}">${s.label}</span>` +
+        `</div>` +
+        (i<steps.length-1 ? `<div style="width:24px;height:1px;background:var(--bdr);margin:0 2px"></div>` : '') +
+      `</div>`;
+    }).join('') + `</div>`;
+
+  el.innerHTML = `<div style="max-width:860px;margin:0 auto;padding:0 0 40px">` + stepper +
+    `<div id="nvw-body"></div></div>`;
+  nvwRenderStep();
+}
+
+function nvwRenderStep() {
+  const el = document.getElementById('nvw-body');
+  if (!el) return;
+  if (_NVW.step===1) nvwStep1(el);
+  if (_NVW.step===2) nvwStep2(el);
+  if (_NVW.step===3) nvwStep3(el);
+  if (_NVW.step===4) nvwStep4(el);
+}
+
+// ── PASSO 1: IDENTIFICAÇÃO ────────────────────────────────────────────────────
+function nvwStep1(el) {
+  el.innerHTML = `
+  <div style="background:linear-gradient(135deg,rgba(0,217,148,.07),rgba(26,140,255,.04));border:1px solid rgba(0,217,148,.22);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--acc);letter-spacing:1px;margin-bottom:8px">🔍 BUSCAR NA TABELA FIPE</div>
+    <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">
+      <div style="flex:1;min-width:140px">
+        <label class="fl">Código FIPE</label>
+        <input class="fi" id="vf-cod" placeholder="ex: 004278-1"
+          style="font-family:monospace;text-transform:uppercase;letter-spacing:1px"
+          oninput="this.value=this.value.toUpperCase()"
+          onkeydown="if(event.key==='Enter')vfBuscarCodigo()">
+      </div>
+      <button class="btn btn-p" style="height:36px;padding:0 16px;font-size:12px" onclick="vfBuscarCodigo()">🔍 Buscar</button>
+      <div style="flex:3;min-width:220px">
+        <label class="fl">ou selecionar do catálogo local</label>
+        <select class="fs" id="vf-catalogo" onchange="vfUsarCatalogo(this.value)" style="width:100%">
+          <option value="">-- Selecionar veículo do catálogo FIPE --</option>
+        </select>
+      </div>
+    </div>
+    <div id="vf-fipe-resultado" style="margin-top:8px"></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
+    <div class="fg" style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px;grid-column:1/-1">🚗 CLASSIFICAÇÃO</div>
+      <div class="fgp"><label class="fl">Categoria FIPE</label>
+        <input class="fi" id="v-cat" value="" placeholder="Ex: Automóveis, Caminhões"></div>
+      <div class="fgp"><label class="fl">Tipo de Veículo *</label>
+        <select class="fs" id="v-tipo">
+          <option value="">-- Selecione --</option>
+          <option value="Moto">🏍 Moto</option>
+          <option value="Carro">🚗 Carro</option>
+          <option value="Caminhão">🚛 Caminhão</option>
+          <option value="Ônibus">🚌 Ônibus</option>
+          <option value="Van">🚐 Van / Utilitário</option>
+          <option value="Pickup">🛻 Pickup</option>
+          <option value="Trator">🚜 Trator</option>
+        </select></div>
+      <div class="fgp"><label class="fl" style="color:var(--acc2);font-weight:700">Segmento ★</label>
+        <select class="fs" id="v-segmento"><option value="">-- Selecione --</option></select></div>
+      <div class="fgp"><label class="fl">Grupo de Veículo</label>
+        <select class="fs" id="v-grupo"><option value="">-- Selecione --</option></select></div>
+    </div>
+
+    <div class="fg" style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px;grid-column:1/-1">📋 MODELO</div>
+      <div class="fgp"><label class="fl">Marca *</label>
+        <input class="fi" id="v-marca" value=""></div>
+      <div class="fgp"><label class="fl">Modelo *</label>
+        <input class="fi" id="v-modelo" value=""></div>
+      <div class="fgp ff"><label class="fl">Descrição completa</label>
+        <input class="fi" id="v-desc" value="" placeholder="Ex: Hilux 2.8 TDI CD SRX 4x4 AT"></div>
+      <div class="fgp"><label class="fl">Código FIPE</label>
+        <input class="fi" id="v-fipe" value="" style="font-family:monospace"></div>
+      <div class="fgp"><label class="fl" style="color:var(--acc);font-size:10px">💰 VALOR TABELA FIPE</label>
+        <input class="fi" id="v-valor-fipe-ref" value="" placeholder="Preenchido auto pela busca" readonly
+          style="background:rgba(0,217,148,.05);color:var(--acc);font-weight:600"></div>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:flex-end">
+    <button class="btn btn-p" style="padding:12px 36px;font-size:14px;font-weight:700" onclick="nvwNext1()">
+      Próximo: Dados Técnicos →
+    </button>
+  </div>`;
+  setTimeout(vfCarregarCatalogo, 80);
+  setTimeout(vfCarregarSegmentos, 100);
+  setTimeout(() => _loadGruposOpts('v-grupo', null), 120);
+  // Restore step1 data if user went back
+  if (_NVW.s1) {
+    const s = _NVW.s1;
+    ['v-cat','v-tipo','v-segmento','v-grupo','v-marca','v-modelo','v-desc','v-fipe','v-valor-fipe-ref']
+      .forEach(id => { const el = document.getElementById(id); if (el && s[id]!==undefined) el.value=s[id]; });
+  }
+}
+
+function nvwNext1() {
+  const gv = id => document.getElementById(id)?.value?.trim()||'';
+  if (!gv('v-marca'))  return toast('Informe a Marca', 'er');
+  if (!gv('v-modelo')) return toast('Informe o Modelo', 'er');
+  _NVW.s1 = {
+    'v-cat':gv('v-cat'),'v-tipo':gv('v-tipo'),
+    'v-segmento':document.getElementById('v-segmento')?.value||'',
+    'v-grupo':document.getElementById('v-grupo')?.value||'',
+    'v-marca':gv('v-marca'),'v-modelo':gv('v-modelo'),'v-desc':gv('v-desc'),
+    'v-fipe':gv('v-fipe'),'v-valor-fipe-ref':gv('v-valor-fipe-ref'),
+    segmentoText: document.getElementById('v-segmento')?.selectedOptions[0]?.text||'',
+    grupoText: document.getElementById('v-grupo')?.selectedOptions[0]?.text||'',
+  };
+  _NVW.step=2; nvwRender();
+}
+
+// ── PASSO 2: DADOS TÉCNICOS ───────────────────────────────────────────────────
+function nvwStep2(el) {
+  const s = _NVW.s1 || {};
+  const comb = ['Diesel','Flex','Gasolina','Etanol','Elétrico','Híbrido'];
+  const stats = ['Disponivel','Locado','Manutencao','A venda','Inativo'];
+  const s2 = _NVW.s2 || {};
+  el.innerHTML = `
+  <div class="fg" style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px;grid-column:1/-1">🔧 DADOS TÉCNICOS</div>
+    <div class="fgp"><label class="fl">Placa <span style="color:var(--txt3);font-weight:400">(opcional)</span></label>
+      <input class="fi" id="v-placa" value="${s2['v-placa']||''}"
+        style="text-transform:uppercase;font-family:monospace;font-weight:700;letter-spacing:2px"
+        oninput="this.value=this.value.toUpperCase()"></div>
+    <div class="fgp"><label class="fl">Chassi <span style="color:var(--acc);font-size:10px">★ ÚNICO</span></label>
+      <input class="fi" id="v-chassis" value="${s2['v-chassis']||''}" style="font-family:monospace"
+        placeholder="17 caracteres"></div>
+    <div class="fgp"><label class="fl">Renavam</label>
+      <input class="fi" id="v-renavan" value="${s2['v-renavan']||''}" style="font-family:monospace"></div>
+    <div class="fgp"><label class="fl">KM Atual</label>
+      <input class="fi" id="v-kmatual" type="number" min="0" value="${s2['v-kmatual']||0}"></div>
+    <div class="fgp"><label class="fl">Ano Fabricação</label>
+      <input class="fi" id="v-anof" type="number" value="${s2['v-anof']||''}"></div>
+    <div class="fgp"><label class="fl">Ano Modelo</label>
+      <input class="fi" id="v-anom" type="number" value="${s2['v-anom']||''}"></div>
+    <div class="fgp"><label class="fl">Cor</label>
+      <input class="fi" id="v-cor" value="${s2['v-cor']||''}"></div>
+    <div class="fgp"><label class="fl">Combustível</label>
+      <select class="fs" id="v-comb">${comb.map(c=>`<option${(s2['v-comb']||'Flex')===c?' selected':''}>${c}</option>`).join('')}</select></div>
+    <div class="fgp"><label class="fl">Cap. Carga (ton)</label>
+      <input class="fi" id="v-cap" type="number" step="0.1" value="${s2['v-cap']||''}"></div>
+    <div class="fgp"><label class="fl">Cap. Caixas (un)</label>
+      <input class="fi" id="v-capcaixas" type="number" min="0" value="${s2['v-capcaixas']||''}"></div>
+    <div class="fgp"><label class="fl">Franquia KM</label>
+      <input class="fi" id="v-fkm" type="number" min="0" value="${s2['v-fkm']||''}"></div>
+    <div class="fgp"><label class="fl">Status</label>
+      <select class="fs" id="v-status">${stats.map(s=>`<option${(s2['v-status']||'Disponivel')===s?' selected':''}>${s}</option>`).join('')}</select></div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between">
+    <button class="btn btn-s" style="padding:12px 28px;font-size:14px" onclick="_NVW.step=1;nvwRender()">← Voltar</button>
+    <button class="btn btn-p" style="padding:12px 36px;font-size:14px;font-weight:700" onclick="nvwNext2()">
+      Próximo: Aquisição →
+    </button>
+  </div>`;
+}
+
+function nvwNext2() {
+  const gv = id => document.getElementById(id)?.value?.trim()||'';
+  _NVW.s2 = {
+    'v-placa':gv('v-placa'),'v-chassis':gv('v-chassis'),'v-renavan':gv('v-renavan'),
+    'v-kmatual':gv('v-kmatual'),'v-anof':gv('v-anof'),'v-anom':gv('v-anom'),
+    'v-cor':gv('v-cor'),'v-comb':gv('v-comb'),'v-cap':gv('v-cap'),
+    'v-capcaixas':gv('v-capcaixas'),'v-fkm':gv('v-fkm'),'v-status':gv('v-status'),
+  };
+  _NVW.step=3; nvwRender();
+}
+
+// ── PASSO 3: AQUISIÇÃO ────────────────────────────────────────────────────────
+function nvwStep3(el) {
+  const s3 = _NVW.s3 || {};
+  el.innerHTML = `
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
+
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">🏢 FORNECEDOR</div>
+      <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:10px">
+        <div style="flex:1">
+          <label class="fl">Selecionar do Cadastro</label>
+          <select class="fs" id="v-forn-sel" onchange="vfSelecionarFornecedor(this.value)" style="width:100%">
+            <option value="">-- Selecione um fornecedor --</option>
+          </select>
+        </div>
+        <button class="btn btn-s" style="height:36px;padding:0 12px;font-size:11px" onclick="vfLimparFornecedor()">✕</button>
+      </div>
+      <div class="fg">
+        <div class="fgp"><label class="fl" style="font-size:10px;color:var(--txt3)">CNPJ / CPF</label>
+          <input class="fi" id="v-forn-cnpj" value="${s3['v-forn-cnpj']||''}" placeholder="Preenchido ao selecionar"
+            style="background:rgba(26,140,255,.04);font-family:monospace" oninput="vfMascaraCNPJ(this)"></div>
+        <div class="fgp ff"><label class="fl" style="font-size:10px;color:var(--txt3)">Razão Social</label>
+          <input class="fi" id="v-forn-razao" value="${s3['v-forn-razao']||''}" placeholder="Preenchido ao selecionar"
+            style="background:rgba(26,140,255,.04)"></div>
+      </div>
+    </div>
+
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">📄 NOTA FISCAL / COMPRA</div>
+      <div class="fg">
+        <div class="fgp"><label class="fl">Nº NF</label>
+          <input class="fi" id="v-nf" value="${s3['v-nf']||''}"></div>
+        <div class="fgp"><label class="fl">Valor da NF (R$) *</label>
+          <input class="fi" id="v-vlrnf" type="number" step="0.01" value="${s3['v-vlrnf']||''}"
+            oninput="nvwCalcValor();nvwPreviewParcelas()"
+            placeholder="Valor bruto da Nota Fiscal"></div>
+        <div class="fgp"><label class="fl" style="color:#f9a825">Desconto do Fornecedor (R$)</label>
+          <input class="fi" id="v-desconto" type="number" step="0.01" value="${s3['v-desconto']||0}"
+            oninput="nvwCalcValor();nvwPreviewParcelas()"
+            placeholder="Devolução em dinheiro pelo fornecedor"
+            style="border-color:rgba(249,168,37,.4)"></div>
+        <div class="fgp"><label class="fl" style="color:var(--acc2)">Valor Líquido (custo real)</label>
+          <input class="fi" id="v-valor" type="number" step="0.01" value="${s3['v-valor']||''}"
+            readonly style="background:rgba(0,217,148,.06);color:var(--acc2);font-weight:700"
+            placeholder="Calculado automaticamente"></div>
+        <div class="fgp"><label class="fl">Data Faturamento</label>
+          <input class="fi" id="v-dtfat" type="date" value="${s3['v-dtfat']||''}"></div>
+        <div class="fgp"><label class="fl">Data Chegada</label>
+          <input class="fi" id="v-dtcheg" type="date" value="${s3['v-dtcheg']||''}"></div>
+      </div>
+      <div id="nvw-desc-modalidade" style="display:${(parseFloat(s3['v-desconto']||0)>0)?'block':'none'};
+        background:rgba(249,168,37,.07);border:1px solid rgba(249,168,37,.3);border-radius:10px;
+        padding:12px 14px;margin-top:10px">
+        <div style="font-size:11px;font-weight:700;color:#b8860b;margin-bottom:10px">
+          💰 COMO O DESCONTO SERÁ RECEBIDO?
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:8px 10px;
+            border-radius:8px;border:1px solid var(--bdr);background:var(--sur);transition:border-color .15s"
+            onclick="this.style.borderColor='var(--acc)'">
+            <input type="radio" name="nvw-desc-modo" value="receber" id="nvw-desc-receber"
+              ${(s3['v-descmodo']||'liquido')==='receber'?'checked':''} style="margin-top:2px;flex-shrink:0"
+              onchange="nvwAtualizarDescInfo()">
+            <div>
+              <div style="font-size:12px;font-weight:700">Fornecedor transferirá o desconto depois</div>
+              <div style="font-size:11px;color:var(--txt2);margin-top:2px">
+                Pago o valor cheio da NF · Fornecedor devolve via transferência · Provisiona Contas a Receber
+              </div>
+            </div>
+          </label>
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:8px 10px;
+            border-radius:8px;border:1px solid var(--bdr);background:var(--sur);transition:border-color .15s"
+            onclick="this.style.borderColor='var(--acc)'">
+            <input type="radio" name="nvw-desc-modo" value="liquido" id="nvw-desc-liquido"
+              ${(s3['v-descmodo']||'liquido')==='liquido'?'checked':''} style="margin-top:2px;flex-shrink:0"
+              onchange="nvwAtualizarDescInfo()">
+            <div>
+              <div style="font-size:12px;font-weight:700">Já pago o valor líquido diretamente</div>
+              <div style="font-size:11px;color:var(--txt2);margin-top:2px">
+                Pago o valor líquido · Desconto reconhecido imediatamente · Sem Contas a Receber
+              </div>
+            </div>
+          </label>
+        </div>
+        <div id="nvw-desc-resumo" style="margin-top:10px;font-size:11px;color:var(--txt2);
+          background:var(--sur);border-radius:6px;padding:7px 10px;border:1px solid var(--bdr)">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--acc2);letter-spacing:1px;margin-bottom:10px">💳 CONDIÇÃO DE PAGAMENTO</div>
+    <div class="fg">
+      <div class="fgp"><label class="fl">Forma de Pagamento</label>
+        <select class="fs" id="v-cond" onchange="nvwTogglePgto(this.value)">
+          <option value="">-- Não definido --</option>
+          <option value="A Vista" ${s3['v-cond']==='A Vista'?'selected':''}>💵 À Vista → Contas a Pagar</option>
+          <option value="Parcelado" ${s3['v-cond']==='Parcelado'?'selected':''}>📋 Parcelado → Contas a Pagar</option>
+          <option value="Financiado" ${s3['v-cond']==='Financiado'?'selected':''}>🏦 Financiado → Vínculo com Contrato</option>
+        </select></div>
+      <div class="fgp" id="nvw-nparcelas" style="display:${s3['v-cond']==='Parcelado'?'block':'none'}">
+        <label class="fl">Nº de Parcelas</label>
+        <input class="fi" id="v-nparcelas" type="number" min="2" max="120" value="${s3['v-nparcelas']||2}"
+          oninput="nvwPreviewParcelas()"></div>
+      <div class="fgp"><label class="fl">Data 1ª Parcela / Pagamento</label>
+        <input class="fi" id="v-d1p" type="date" value="${s3['v-d1p']||''}"></div>
+    </div>
+    <div id="nvw-fp-preview" style="margin-top:6px"></div>
+    <div id="nvw-fin-info" style="display:${s3['v-cond']==='Financiado'?'block':'none'};margin-top:8px;background:rgba(0,217,148,.08);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--acc)">
+      🏦 Ao salvar, o sistema abrirá o formulário de vínculo com contrato de financiamento.
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between">
+    <button class="btn btn-s" style="padding:12px 28px;font-size:14px" onclick="_NVW.step=2;nvwRender()">← Voltar</button>
+    <button class="btn btn-p" style="padding:12px 36px;font-size:14px;font-weight:700" onclick="nvwNext3()">
+      Próximo: Confirmar →
+    </button>
+  </div>`;
+  setTimeout(vfCarregarFornecedores, 80);
+  if (s3['v-cond']==='Parcelado') nvwPreviewParcelas();
+}
+
+function nvwCalcValor() {
+  const vlrNF   = parseFloat(document.getElementById('v-vlrnf')?.value)||0;
+  const desc    = parseFloat(document.getElementById('v-desconto')?.value)||0;
+  const liquido = Math.round((vlrNF - desc)*100)/100;
+  const elValor = document.getElementById('v-valor');
+  if (elValor) elValor.value = liquido > 0 ? liquido.toFixed(2) : '';
+  const elMod = document.getElementById('nvw-desc-modalidade');
+  if (elMod) elMod.style.display = desc > 0 ? 'block' : 'none';
+  nvwAtualizarDescInfo();
+}
+
+function nvwAtualizarDescInfo() {
+  const vlrNF  = parseFloat(document.getElementById('v-vlrnf')?.value)||0;
+  const desc   = parseFloat(document.getElementById('v-desconto')?.value)||0;
+  const liq    = Math.round((vlrNF - desc)*100)/100;
+  const modo   = document.querySelector('input[name="nvw-desc-modo"]:checked')?.value || 'liquido';
+  const el     = document.getElementById('nvw-desc-resumo');
+  if (!el || desc <= 0) return;
+  const fmt = v => v.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  // Em ambos os modos: CP sempre usa o Valor Líquido (campo visível)
+  const vlrCp = vlrNF > 0 ? liq : vlrNF;
+  el.innerHTML =
+    '<strong>Contas a Pagar:</strong> R$ '+fmt(liq)+' (valor líquido)<br>'+
+    (modo === 'receber'
+      ? '<strong style="color:var(--acc)">Contas a Receber:</strong> R$ '+fmt(desc)+' (provisão devolução do fornecedor)'
+      : '<span style="color:var(--txt3)">Desconto reconhecido no Livro Razão — sem C/R</span>');
+}
+
+function nvwTogglePgto(val) {
+  document.getElementById('nvw-nparcelas').style.display = val==='Parcelado'?'block':'none';
+  document.getElementById('nvw-fin-info').style.display  = val==='Financiado'?'block':'none';
+  nvwPreviewParcelas();
+}
+
+function nvwPreviewParcelas() {
+  const cond  = document.getElementById('v-cond')?.value||'';
+  const valor = parseFloat(document.getElementById('v-valor')?.value)||0;
+  const nparc = parseInt(document.getElementById('v-nparcelas')?.value)||2;
+  const el    = document.getElementById('nvw-fp-preview');
+  if (!el) return;
+  if (cond==='Parcelado' && valor>0) {
+    const vlrParc = Math.round(valor/nparc*100)/100;
+    el.innerHTML = `<div style="font-size:11px;color:var(--acc2)">→ ${nparc}x de R$ ${vlrParc.toLocaleString('pt-BR',{minimumFractionDigits:2})} = R$ ${valor.toLocaleString('pt-BR',{minimumFractionDigits:2})}</div>`;
+  } else if (cond==='A Vista' && valor>0) {
+    el.innerHTML = `<div style="font-size:11px;color:var(--acc2)">→ 1 lançamento de R$ ${valor.toLocaleString('pt-BR',{minimumFractionDigits:2})} em Contas a Pagar</div>`;
+  } else {
+    el.innerHTML = '';
+  }
+}
+
+function nvwNext3() {
+  const gv = id => document.getElementById(id)?.value?.trim()||'';
+  _NVW.s3 = {
+    'v-forn-cnpj':gv('v-forn-cnpj'),'v-forn-razao':gv('v-forn-razao'),
+    'v-nf':gv('v-nf'),'v-vlrnf':gv('v-vlrnf'),'v-desconto':gv('v-desconto'),
+    'v-descmodo':(document.querySelector('input[name="nvw-desc-modo"]:checked')?.value||'liquido'),
+    'v-valor':gv('v-valor'),'v-dtfat':gv('v-dtfat'),
+    'v-dtcheg':gv('v-dtcheg'),'v-cond':gv('v-cond'),
+    'v-nparcelas':gv('v-nparcelas')||'2','v-d1p':gv('v-d1p'),
+  };
+  _NVW.step=4; nvwRender();
+}
+
+// ── PASSO 4: CONFIRMAR ────────────────────────────────────────────────────────
+function nvwStep4(el) {
+  const s1 = _NVW.s1||{}, s2 = _NVW.s2||{}, s3 = _NVW.s3||{};
+  const fmt2 = v => v>0?'R$ '+parseFloat(v).toLocaleString('pt-BR',{minimumFractionDigits:2}):'—';
+  const condLabel = {'A Vista':'💵 À Vista → Contas a Pagar','Parcelado':'📋 Parcelado → Contas a Pagar','Financiado':'🏦 Financiado → Vínculo com Contrato'};
+
+  el.innerHTML = `
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px">
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:10px;color:var(--txt3);font-weight:700;letter-spacing:.5px;margin-bottom:8px">IDENTIFICAÇÃO</div>
+      <div style="font-size:15px;font-weight:700">${s1['v-marca']||'—'} ${s1['v-modelo']||''}</div>
+      <div style="font-size:12px;color:var(--txt2);margin-top:4px">${s1['v-tipo']||'—'} · ${s1['grupoText']||'Sem grupo'}</div>
+      <div style="font-size:11px;color:var(--txt3);margin-top:2px">Segmento: ${s1['segmentoText']||'—'}</div>
+      ${s1['v-fipe']?`<div style="font-size:11px;color:var(--acc);margin-top:2px">FIPE: ${s1['v-fipe']}</div>`:''}
+    </div>
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:10px;color:var(--txt3);font-weight:700;letter-spacing:.5px;margin-bottom:8px">DADOS TÉCNICOS</div>
+      <div style="font-size:15px;font-weight:700;font-family:monospace">${s2['v-placa']||'Sem placa'}</div>
+      <div style="font-size:12px;color:var(--txt2);margin-top:4px">${s2['v-anof']||'—'}/${s2['v-anom']||'—'} · ${s2['v-cor']||'—'} · ${s2['v-comb']||'—'}</div>
+      <div style="font-size:11px;color:var(--txt3);margin-top:2px">KM: ${parseInt(s2['v-kmatual']||0).toLocaleString('pt-BR')}</div>
+      <div style="margin-top:6px">${(() => { const st=s2['v-status']||'Disponivel'; const cor={Disponivel:'var(--acc)',Locado:'#e53935',Manutencao:'#f9a825','A venda':'#1a8cff',Inativo:'var(--txt3)'}[st]||'var(--txt3)'; return `<span style="background:rgba(0,0,0,.1);color:${cor};padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700">${st}</span>`;})()}</div>
+    </div>
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:10px;color:var(--txt3);font-weight:700;letter-spacing:.5px;margin-bottom:8px">AQUISIÇÃO</div>
+      <div style="font-size:15px;font-weight:700;color:var(--acc)">${fmt2(s3['v-valor'])}</div>
+      <div style="font-size:12px;color:var(--txt2);margin-top:4px">${s3['v-forn-razao']||'Sem fornecedor'}</div>
+      <div style="font-size:11px;color:var(--txt3);margin-top:2px">${s3['v-nf']?'NF: '+s3['v-nf']:'Sem NF'}</div>
+      <div style="font-size:11px;color:var(--acc2);margin-top:4px">${condLabel[s3['v-cond']]||'Sem condição'}</div>
+      ${s3['v-cond']==='Parcelado'?`<div style="font-size:11px;color:var(--txt3)">${s3['v-nparcelas']}x parcelas</div>`:''}
+    </div>
+  </div>
+
+  <div id="nvw-saving-msg" style="display:none;text-align:center;padding:16px;color:var(--acc);font-weight:600">⟳ Salvando veículo...</div>
+
+  <div style="display:flex;justify-content:space-between">
+    <button class="btn btn-s" style="padding:12px 28px;font-size:14px" onclick="_NVW.step=3;nvwRender()">← Voltar</button>
+    <button class="btn btn-p" id="nvw-btn-salvar" style="padding:14px 48px;font-size:16px;font-weight:700" onclick="nvwSalvar()">
+      💾 Salvar Veículo
+    </button>
+  </div>`;
+}
+
+async function nvwSalvar() {
+  const s1 = _NVW.s1||{}, s2 = _NVW.s2||{}, s3 = _NVW.s3||{};
+  const btn = document.getElementById('nvw-btn-salvar');
+  if (btn) { btn.disabled=true; btn.textContent='⟳ Salvando...'; }
+
+  const cond = s3['v-cond']||'';
+  const p = {
+    Placa:               s2['v-placa']?.toUpperCase()||null,
+    CategoriaFIPE:       s1['v-cat'],
+    TipoVeiculo:         s1['v-tipo'],
+    Marca:               s1['v-marca'],
+    Modelo:              s1['v-modelo']||s1['v-desc'],
+    Descricao:           s1['v-desc'],
+    CodgoFIPE:           s1['v-fipe'],
+    AnoFab:              parseInt(s2['v-anof'])||null,
+    AnoModelo:           parseInt(s2['v-anom'])||null,
+    Cor:                 s2['v-cor'],
+    Chassis:             s2['v-chassis']?.toUpperCase()||null,
+    Renavan:             s2['v-renavan'],
+    Combustivel:         s2['v-comb'],
+    KmAtual:             parseFloat(s2['v-kmatual'])||0,
+    CapCargaTon:         parseFloat(s2['v-cap'])||null,
+    CapCaixas:           parseInt(s2['v-capcaixas'])||0,
+    FranquiaKm:          parseFloat(s2['v-fkm'])||0,
+    Status:              s2['v-status']||'Disponivel',
+    NF:                  s3['v-nf'],
+    ValorNF:             parseFloat(s3['v-vlrnf'])||0,
+    VlrDesconto:         parseFloat(s3['v-desconto'])||0,
+    DescontoModalidade:  s3['v-descmodo']||'liquido',
+    Valor:               parseFloat(s3['v-valor'])||0,
+    DataFaturamento:     s3['v-dtfat']||null,
+    DataChegada:         s3['v-dtcheg']||null,
+    CondicaoPagamento:   cond,
+    NumeroParcelas:      cond==='Parcelado'?(parseInt(s3['v-nparcelas'])||2):1,
+    DataPrimeiraParcela: s3['v-d1p']||null,
+    FornecedorCNPJ:      s3['v-forn-cnpj'],
+    FornecedorRazao:     s3['v-forn-razao'],
+    SegmentoID:          parseInt(s1['v-segmento'])||null,
+    Segmento:            s1['segmentoText']||'',
+    GrupoVeiculoID:      parseInt(s1['v-grupo'])||null,
+  };
+
+  try {
+    const r = await api('/veiculos', { method:'POST', body:JSON.stringify(p) });
+    if (r && r.message && !r.error) {
+      toast(r.message);
+      cadveiculos();
+      if (r.vai_financiamento) {
+        setTimeout(() => abrirModalFinanciamento(r.id, p), 400);
+      } else if (r.gerou_pagar) {
+        setTimeout(() => { navigate('tela_contas_pagar'); toast('Contas a Pagar geradas! ✓'); }, 400);
+      }
+    } else {
+      if (btn) { btn.disabled=false; btn.textContent='💾 Salvar Veículo'; }
+      toast('Erro ao salvar: '+(r?.error||r?.message||'Sem resposta'), 'er');
+    }
+  } catch(e) {
+    if (btn) { btn.disabled=false; btn.textContent='💾 Salvar Veículo'; }
+    toast('Erro ao salvar veículo: '+e.message, 'er');
+  }
+}
+
+async function editVeiculo(id) {
+  const d = await api('/veiculos/' + id);
+  openMo('Editar Veículo', fmVeiculo(d),
+    `<button class="btn btn-s" onclick="closeMo()">Cancelar</button>
+     <button class="btn btn-p" onclick="salvarVeiculo(${id})">💾 Salvar</button>`);
+  setTimeout(vfCarregarCatalogo, 100);
+  setTimeout(() => vfCarregarFornecedores(d), 150);
+  setTimeout(() => vfCarregarSegmentos(d), 120);
+  setTimeout(() => _loadGruposOpts('v-grupo', d.GrupoVeiculoID), 130);
+}
+
+async function salvarVeiculo(id) {
+  try {
+    const gv = (elId, fb='') => document.getElementById(elId)?.value?.trim() || fb;
+    const cond  = gv('v-cond');
+    const placa = gv('v-placa').toUpperCase();
+    const marca = gv('v-marca');
+    const chassis = gv('v-chassis').toUpperCase();
+
+    if (!marca)  return toast('Marca é obrigatória', 'er');
+
+    const p = {
+      Placa:               placa || null,
+      CategoriaFIPE:       gv('v-cat'),
+      TipoVeiculo:         gv('v-tipo'),
+      Marca:               marca,
+      Modelo:              gv('v-modelo') || gv('v-desc'),
+      Descricao:           gv('v-desc'),
+      AnoFab:              parseInt(gv('v-anof'))  || null,
+      AnoModelo:           parseInt(gv('v-anom'))  || null,
+      Cor:                 gv('v-cor'),
+      Chassis:             chassis || null,
+      Renavan:             gv('v-renavan'),
+      Combustivel:         gv('v-comb'),
+      CapCargaTon:         parseFloat(gv('v-cap')) || null,
+      NF:                  gv('v-nf'),
+      DataFaturamento:     gv('v-dtfat')  || null,
+      DataChegada:         gv('v-dtcheg') || null,
+      ValorNF:             parseFloat(gv('v-vlrnf')) || 0,
+      VlrDesconto:         parseFloat(gv('v-desconto')) || 0,
+      DescontoModalidade:  document.querySelector('input[name="v-desc-modo"]:checked')?.value || 'liquido',
+      Valor:               parseFloat(gv('v-valor')) || 0,
+      CodgoFIPE:           gv('v-fipe'),
+      Status:              gv('v-status') || 'Disponivel',
+      CondicaoPagamento:   cond,
+      NumeroParcelas:      (cond === 'Parcelado') ? (parseInt(gv('v-nparcelas')) || 2) : 1,
+      DataPrimeiraParcela: gv('v-d1p') || null,
+      FornecedorCNPJ:      gv('v-forn-cnpj'),
+      FornecedorRazao:     gv('v-forn-razao'),
+      SegmentoID:          parseInt(document.getElementById('v-segmento')?.value) || null,
+      Segmento:            document.getElementById('v-segmento')?.selectedOptions[0]?.text || '',
+      GrupoVeiculoID:      parseInt(document.getElementById('v-grupo')?.value) || null,
+      CapCaixas:           parseInt(gv('v-capcaixas')) || 0,
+    };
+
+    const metodo = id ? 'PUT' : 'POST';
+    const url    = id ? '/veiculos/' + id : '/veiculos';
+    const r = await api(url, { method: metodo, body: JSON.stringify(p) });
+
+    // Backend sempre retorna {message} em sucesso
+    if (r && r.message && !r.error) {
+      closeMo();
+      toast(r.message);
+      cadveiculos();
+      if (!id) {
+        if (r.vai_financiamento) {
+          setTimeout(() => abrirModalFinanciamento(r.id, p), 400);
+        } else if (r.gerou_pagar) {
+          setTimeout(() => { navigate('tela_contas_pagar'); toast('Contas a Pagar geradas! ✓'); }, 400);
+        }
+      } else if (r.gerou_pagar) {
+        // Edição — valor/condição alterado, contas_pagar recalculadas
+        setTimeout(() => { navigate('tela_contas_pagar'); toast('Parcelas de compra recalculadas! ✓'); }, 400);
+      }
+    } else {
+      const msg = r?.error || r?.message || 'Sem resposta do servidor';
+      toast('Erro ao salvar: ' + msg, 'er');
+      console.error('salvarVeiculo resposta:', r);
+    }
+  } catch(e) {
+    toast('Erro ao salvar veículo: ' + e.message, 'er');
+    console.error('salvarVeiculo exception:', e);
+  }
+}
+
+// Modal Contas a Receber pós-cadastro
+async function abrirModalContasReceber(veiId, veiData) {
+  const clientes = await api('/clientes?tipo=Cliente');
+  const condOpts = ['À Vista','2x','3x','4x','6x','10x','12x','18x','24x','36x','48x','60x','Personalizado']
+    .map(c => `<option value="${c}"${veiData.CondicaoPagamento===c?' selected':''}>${c}</option>`).join('');
+  openMo('💰 Contas a Receber — Veículo Cadastrado',
+    `<div class="inf-box">
+       <strong>Veículo:</strong> ${veiData.Placa} — ${veiData.Marca} ${veiData.Modelo}
+       &nbsp;|&nbsp; <strong>Valor:</strong> R$ ${(veiData.Valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})}
+       &nbsp;|&nbsp; Contas a pagar geradas: <span style="color:var(--acc)">${veiData.NumeroParcelas}x</span>
+     </div>
+     <div style="font-size:12px;color:var(--txt2);margin-bottom:12px">
+       Deseja cadastrar também o <strong>Contas a Receber</strong> referente a este veículo?
+     </div>
+     <div class="fg">
+       <div class="fgp ff"><label class="fl">Descrição</label>
+         <input class="fi" id="cr-desc" value="Recebimento veículo ${veiData.Placa} — ${veiData.Marca} ${veiData.Modelo}"></div>
+       <div class="fgp ff"><label class="fl">Cliente (comprador)</label>
+         <select class="fs" id="cr-cli">
+           <option value="">Nenhum (interno)</option>
+           ${clientes.map(c => `<option value="${c.ID}">${c.Razao}</option>`).join('')}
+         </select></div>
+       <div class="fgp"><label class="fl">Valor Total (R$)</label>
+         <input class="fi" id="cr-valor" type="number" step="0.01" value="${veiData.Valor||0}" oninput="previewCR()"></div>
+       <div class="fgp"><label class="fl">Condição de Recebimento</label>
+         <select class="fs" id="cr-cond" onchange="toggleCRParc(this.value)">${condOpts}</select></div>
+       <div class="fgp" id="cr-nparc-wrap">
+         <label class="fl">Nº Parcelas</label>
+         <input class="fi" id="cr-nparc" type="number" min="1" value="${veiData.NumeroParcelas||1}" oninput="previewCR()"></div>
+       <div class="fgp"><label class="fl">Data 1ª Parcela</label>
+         <input class="fi" id="cr-d1p" type="date" value="${veiData.DataPrimeiraParcela||''}"></div>
+       <div class="fgp ff"><label class="fl">Observação</label>
+         <input class="fi" id="cr-obs" placeholder="Observações sobre o recebimento"></div>
+     </div>
+     <div id="cr-preview" style="margin-top:8px"></div>`,
+    `<button class="btn btn-s" onclick="closeMo()">Pular</button>
+     <button class="btn btn-p" onclick="salvarContasReceber(${veiId})">✅ Cadastrar Contas a Receber</button>`
+  );
+  toggleCRParc(veiData.CondicaoPagamento);
+  previewCR();
+}
+
+function toggleCRParc(cond) {
+  const wrap = document.getElementById('cr-nparc-wrap');
+  if (wrap) wrap.style.display = (cond && cond !== 'À Vista') ? '' : 'none';
+  if (cond && cond !== 'À Vista' && cond !== 'Personalizado') {
+    const n = parseInt(cond.replace('x',''));
+    if (!isNaN(n)) { const el = $('cr-nparc'); if (el) el.value = n; }
+  }
+  previewCR();
+}
+
+function previewCR() {
+  const prev = document.getElementById('cr-preview'); if (!prev) return;
+  const cond = $('cr-cond')?.value; const vlr = parseFloat($('cr-valor')?.value) || 0;
+  const n = cond === 'À Vista' ? 1 : (parseInt($('cr-nparc')?.value) || 1);
+  const d1 = $('cr-d1p')?.value;
+  if (!vlr) { prev.innerHTML = ''; return; }
+  const vlrP = (vlr/n).toLocaleString('pt-BR', {minimumFractionDigits:2});
+  prev.innerHTML = `<div style="background:rgba(0,217,148,.08);border-radius:6px;padding:8px 12px;font-size:11px">
+    <strong style="color:var(--acc)">Preview Recebimento:</strong> ${n}x de <strong>R$ ${vlrP}</strong>
+    ${d1 ? `· 1ª em <strong>${new Date(d1+'T00:00:00').toLocaleDateString('pt-BR')}</strong>` : ''}
+    → Total: <strong>R$ ${vlr.toLocaleString('pt-BR',{minimumFractionDigits:2})}</strong>
+  </div>`;
+}
+
+async function salvarContasReceber(veiId) {
+  const cond = $('cr-cond')?.value || 'À Vista';
+  const n = cond === 'À Vista' ? 1 : (parseInt($('cr-nparc')?.value) || 1);
+  const p = {
+    Descricao:    $('cr-desc').value || 'Recebimento veículo',
+    ID_Veiculo:   veiId,
+    ID_Cliente:   parseInt($('cr-cli')?.value) || null,
+    Valor:        parseFloat($('cr-valor')?.value) || 0,
+    TotalParcelas: n,
+    Vencimento:   $('cr-d1p')?.value || null,
+    Origem:       'Venda Veículo',
+    Observacao:   $('cr-obs')?.value || ''
+  };
+  if (!p.Valor) return toast('Informe o valor', 'er');
+  const r = await api('/contas_receber', {method:'POST', body:JSON.stringify(p)});
+  closeMo();
+  toast(r.message || 'Contas a receber cadastradas!');
+}
+// ── EXTRATO DO VEÍCULO (Conta Corrente) ──────────────────────────────────────
+async function extratoVeiculo(id) {
+  const d = await api('/veiculos/' + id + '/extrato');
+  if (d.error) return toast(d.error, 'er');
+
+  const v   = d.veiculo;
+  const kpi = d.kpis;
+  const lcs = d.lancamentos || [];
+
+  const fmt2 = v => v.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const fmtD = s => s ? new Date(s+'T00:00:00').toLocaleDateString('pt-BR') : '—';
+  const clr  = (deb, cred) => deb > 0 ? 'var(--dng)' : 'var(--acc)';
+
+  // KPI cards
+  const cards = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:14px">
+      ${[
+        ['Crédito Fin.', kpi.credito_fin,      'var(--acc)'],
+        ['Custo Compra', kpi.custo_compra,      'var(--dng)'],
+        ['Parcelas Pagas', kpi.parcelas_pagas,  '#f9a825'],
+        ['Receita Aluguel', kpi.receita_aluguel,'var(--acc2)'],
+        ['Saldo Final', kpi.saldo_final,        kpi.saldo_final >= 0 ? 'var(--acc)' : 'var(--dng)'],
+      ].map(([lb,vl,cr]) => `
+        <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;padding:10px 12px">
+          <div style="font-size:10px;color:var(--txt3);margin-bottom:4px">${lb}</div>
+          <div style="font-size:14px;font-weight:700;color:${cr}">R$ ${fmt2(vl)}</div>
+        </div>`).join('')}
+    </div>`;
+
+  // Table rows
+  const rows = lcs.length ? lcs.map(lc => {
+    const isCred = lc.credito > 0;
+    return `<tr>
+      <td style="color:var(--txt2);font-size:11px">${fmtD(lc.data)}</td>
+      <td><span style="font-size:10px;background:${isCred?'rgba(0,217,148,.12)':'rgba(255,80,80,.1)'};
+          color:${isCred?'var(--acc)':'var(--dng)'};border-radius:4px;padding:2px 6px">
+        ${lc.categoria}</span></td>
+      <td style="font-size:11px;color:var(--txt2);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+          title="${lc.descricao}">${lc.descricao}</td>
+      <td style="text-align:right;color:var(--dng);font-weight:${lc.debito>0?'600':'400'}">
+        ${lc.debito > 0 ? 'R$ ' + fmt2(lc.debito) : '—'}</td>
+      <td style="text-align:right;color:var(--acc);font-weight:${lc.credito>0?'600':'400'}">
+        ${lc.credito > 0 ? 'R$ ' + fmt2(lc.credito) : '—'}</td>
+      <td style="text-align:right;font-weight:600;color:${lc.saldo>=0?'var(--acc)':'var(--dng)'}">
+        R$ ${fmt2(lc.saldo)}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="6"><div class="empty" style="padding:20px"><div class="ei">📊</div><p>Nenhum lançamento vinculado a este veículo ainda</p></div></td></tr>';
+
+  const body = `
+    <div style="max-height:80vh;overflow-y:auto;padding-right:4px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--bdr)">
+        <div style="font-size:22px">🚗</div>
+        <div>
+          <div style="font-size:15px;font-weight:700">${v.placa} — ${v.marca} ${v.modelo}</div>
+          <div style="font-size:11px;color:var(--txt2)">Valor Líquido: R$ ${fmt2(v.valor)} &nbsp;|&nbsp; ValorNF: R$ ${fmt2(v.valorNF||0)} &nbsp;|&nbsp; Status: ${v.status}</div>
+        </div>
+      </div>
+      ${cards}
+      <div class="ovf">
+        <table style="font-size:12px">
+          <thead><tr>
+            <th style="width:80px">Data</th>
+            <th>Categoria</th>
+            <th>Descrição</th>
+            <th style="text-align:right">Débito</th>
+            <th style="text-align:right">Crédito</th>
+            <th style="text-align:right">Saldo</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      ${lcs.length > 0 ? `
+      <div style="display:flex;justify-content:space-between;margin-top:10px;padding:8px 12px;
+          background:var(--sur3);border-radius:6px;font-size:12px;font-weight:700">
+        <span>TOTAIS</span>
+        <span style="color:var(--dng)">Débitos: R$ ${fmt2(kpi.total_debito)}</span>
+        <span style="color:var(--acc)">Créditos: R$ ${fmt2(kpi.total_credito)}</span>
+        <span style="color:${kpi.saldo_final>=0?'var(--acc)':'var(--dng)'}">Saldo: R$ ${fmt2(kpi.saldo_final)}</span>
+      </div>` : ''}
+    </div>`;
+
+  openMo(`📊 Extrato — ${v.placa}`, body,
+    '<button class="btn btn-s" onclick="closeMo()">Fechar</button>');
+}
+
+
+async function delVeiculo(id){if(!confirm('Remover?'))return;await api('/veiculos/'+id,{method:'DELETE'});toast('Removido');cadveiculos();}
+
+// ── IMPORTAÇÃO DE FORNECEDORES ────────────────────────────────────────────────
+let IMP_FORN = { step:1, headers:[], preview:[], totalRows:0, mapeamento:{}, campos:[], arquivo:null, duplicados:'pular', resultado:null };
+
+async function cadimplementos(){
+  document.getElementById('tb-actions').innerHTML=
+    '<a href="/api/implementos/importar/template" class="btn btn-s btn-sm" download>📥 Planilha Modelo</a>'+
+    '<button class="btn btn-s btn-sm" onclick="importar_implementos()">📤 Importar</button>'+
+    '<button class="btn btn-s btn-sm" onclick="exportarImplementos()">⬇️ Exportar</button>'+
+    '<button class="btn btn-p" onclick="novoImplemento()">+ Novo</button>';
+  const data=await api('/implementos');
+  const rows=data.map(i=>{
+    const condBadge = i.CondicaoPagamento
+      ? '<span class="badge '+(i.CondicaoPagamento==='Financiado'?'bg-b':i.CondicaoPagamento==='Parcelado'?'bg-o':'bg-g')+'" style="font-size:9px">'+i.CondicaoPagamento+'</span>'
+      : '';
+    return '<tr>'+
+      '<td><strong>'+i.Descricao+'</strong></td>'+
+      '<td>'+(i.TipoCarroceria||'—')+'</td>'+
+      '<td>'+(i.Fabricante||'—')+'</td>'+
+      '<td>'+(i.AnoFab||'—')+'</td>'+
+      '<td>'+(i.Placa||'—')+'</td>'+
+      '<td style="color:var(--acc);font-weight:600">'+fmt(i.Valor)+'</td>'+
+      '<td>'+condBadge+'</td>'+
+      '<td><div style="display:flex;gap:3px">'+
+        '<button class="btn btn-s btn-sm" onclick="editImplemento('+i.ID+')">✏️</button>'+
+        '<button class="btn btn-d btn-sm" onclick="delImplemento('+i.ID+')">🗑</button>'+
+      '</div></td></tr>';
+  }).join('')||'<tr><td colspan="8"><div class="empty"><div class="ei">🔧</div><p>Nenhum implemento</p></div></td></tr>';
+  document.getElementById('content').innerHTML='<div class="fa"><div class="tc">'+
+    '<div class="ovf"><table><thead><tr><th>Descrição</th><th>Tipo Carroceria</th><th>Fabricante</th><th>Ano</th><th>Veículo</th><th>Valor</th><th>Pagamento</th><th>Ações</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table></div></div></div>';
+}
+
+function fmImplementoForm(d={}, veics=[]) {
+  const tipos=['Graneleira','Frigorífico','Baú','Plataforma','Tanque','Cegonheira','Basculante','Outro'];
+  return '<div style="max-height:75vh;overflow-y:auto;padding-right:2px">'+
+
+  // BLOCO 1: IDENTIFICAÇÃO
+  '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">'+
+  '<div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">🔧 IDENTIFICAÇÃO DO IMPLEMENTO</div>'+
+  '<div class="fg">'+
+  '<div class="fgp ff"><label class="fl">Descrição *</label><input class="fi" id="i-desc" value="'+(d.Descricao||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Tipo Carroceria</label><select class="fs" id="i-tipo">'+tipos.map(t=>'<option'+(d.TipoCarroceria===t?' selected':'')+'>'+t+'</option>').join('')+'</select></div>'+
+  '<div class="fgp"><label class="fl">Fabricante</label><input class="fi" id="i-fab" value="'+(d.Fabricante||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Ano Fabricação</label><input class="fi" id="i-ano" type="number" value="'+(d.AnoFab||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Paletes</label><input class="fi" id="i-pal" type="number" value="'+(d.Paletes||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Tara (kg)</label><input class="fi" id="i-tara" type="number" value="'+(d.Tara||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">PBT (kg)</label><input class="fi" id="i-pbt" type="number" value="'+(d.PBT||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Chassi do Veículo</label><input class="fi" id="i-chassi" style="font-family:monospace" value="'+(d.ChassiVeiculo||'')+'"></div>'+
+  '<div class="fgp ff"><label class="fl">Veículo Vinculado</label><select class="fs" id="i-vei">'+
+    '<option value="">Nenhum</option>'+veics.map(v=>'<option value="'+v.ID+'"'+(d.ID_Veiculo===v.ID?' selected':'')+'>'+v.Placa+' - '+v.Modelo+'</option>').join('')+
+  '</select></div>'+
+  '</div></div>'+
+
+  // BLOCO 2: FORNECEDOR
+  '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">'+
+  '<div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">🏢 FORNECEDOR</div>'+
+  '<div class="fg">'+
+  '<div class="fgp"><label class="fl">CNPJ / CPF do Fornecedor</label><input class="fi" id="i-forn-cnpj" value="'+(d.FornecedorCNPJ||'')+'" placeholder="00.000.000/0001-00" oninput="vfMascaraCNPJ(this)"></div>'+
+  '<div class="fgp ff"><label class="fl">Razão Social do Fornecedor</label><input class="fi" id="i-forn-razao" value="'+(d.FornecedorRazao||'')+'" placeholder="Nome da empresa ou pessoa física"></div>'+
+  '</div></div>'+
+
+  // BLOCO 3: NOTA FISCAL
+  '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">'+
+  '<div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">📄 NOTA FISCAL / AQUISIÇÃO</div>'+
+  '<div class="fg">'+
+  '<div class="fgp"><label class="fl">Nº NF</label><input class="fi" id="i-nf" value="'+(d.NF||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Valor de Compra (R$) *</label><input class="fi" id="i-valor" type="number" step="0.01" value="'+(d.Valor||'')+'" oninput="impPreviewParcelas()"></div>'+
+  '<div class="fgp"><label class="fl">N° Contrato Financiamento</label><input class="fi" id="i-ncont" value="'+(d.NContratoFinanciamento||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Data Faturamento</label><input class="fi" id="i-dtfat" type="date" value="'+(d.DataFaturamento||'')+'"></div>'+
+  '<div class="fgp"><label class="fl">Data Chegada</label><input class="fi" id="i-dtcheg" type="date" value="'+(d.DataChegada||'')+'"></div>'+
+  '</div></div>'+
+
+  // BLOCO 4: CONDIÇÃO DE PAGAMENTO
+  '<div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:14px 16px">'+
+  '<div style="font-size:11px;font-weight:700;color:var(--acc2);letter-spacing:1px;margin-bottom:10px">💳 CONDIÇÃO DE PAGAMENTO</div>'+
+  '<div class="fg">'+
+  '<div class="fgp"><label class="fl">Forma de Pagamento</label>'+
+    '<select class="fs" id="i-cond" onchange="impTogglePagamento(this.value)">'+
+      '<option value="">-- Não definido --</option>'+
+      '<option value="A Vista"'+(d.CondicaoPagamento==='A Vista'?' selected':'')+'>💵 À Vista → Contas a Pagar</option>'+
+      '<option value="Parcelado"'+(d.CondicaoPagamento==='Parcelado'?' selected':'')+'>📋 Parcelado → Contas a Pagar</option>'+
+      '<option value="Financiado"'+(d.CondicaoPagamento==='Financiado'?' selected':'')+'>🏦 Financiado → Vínculo com Contrato</option>'+
+    '</select></div>'+
+  '<div class="fgp" id="imp-fp-nparcelas" style="display:none">'+
+    '<label class="fl">Nº de Parcelas</label>'+
+    '<input class="fi" id="i-nparcelas" type="number" min="2" max="120" value="'+(d.NumeroParcelas||2)+'" oninput="impPreviewParcelas()"></div>'+
+  '<div class="fgp" id="imp-fp-d1p">'+
+    '<label class="fl">Data 1ª Parcela / Pagamento</label>'+
+    '<input class="fi" id="i-d1p" type="date" value="'+(d.DataPrimeiraParcela||'')+'"></div>'+
+  '</div>'+
+  '<div id="imp-fp-preview" style="margin-top:6px"></div>'+
+  '<div id="imp-fp-info-financiado" style="display:none;margin-top:8px;background:rgba(0,217,148,.08);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--acc)">'+
+    '🏦 Ao salvar, o sistema abrirá o formulário de vínculo com contrato de financiamento para geração das parcelas.'+
+  '</div>'+
+  '</div>'+
+  '</div>';
+}
+
+function impTogglePagamento(cond) {
+  const npEl = document.getElementById('imp-fp-nparcelas');
+  const infoFin = document.getElementById('imp-fp-info-financiado');
+  const prev = document.getElementById('imp-fp-preview');
+  if (npEl) npEl.style.display = (cond === 'Parcelado') ? '' : 'none';
+  if (infoFin) infoFin.style.display = (cond === 'Financiado') ? '' : 'none';
+  if (prev && cond === 'Financiado') prev.innerHTML = '';
+  impPreviewParcelas();
+}
+
+function impPreviewParcelas() {
+  const prev = document.getElementById('imp-fp-preview'); if (!prev) return;
+  const cond = $('i-cond')?.value; const vlr = parseFloat($('i-valor')?.value) || 0;
+  const n = parseInt($('i-nparcelas')?.value) || 1; const d1 = $('i-d1p')?.value;
+  if (!cond || !vlr) { prev.innerHTML = ''; return; }
+  const vlrP = (vlr / n).toLocaleString('pt-BR', {minimumFractionDigits:2});
+  prev.innerHTML = '<div style="background:rgba(26,140,255,.08);border-radius:6px;padding:7px 12px;font-size:11px;color:var(--txt2)">'+
+    '<strong style="color:var(--acc2)">Preview:</strong> '+n+'x de <strong style="color:var(--txt)">R$ '+vlrP+'</strong>'+
+    (d1 ? ' · 1ª em <strong>'+new Date(d1+'T00:00:00').toLocaleDateString('pt-BR')+'</strong>' : '')+
+    ' → Total: <strong style="color:var(--acc)">R$ '+vlr.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</strong>'+
+  '</div>';
+}
+
+async function novoImplemento() {
+  const veics = await api('/veiculos');
+  openMo('Novo Implemento', fmImplementoForm({}, veics),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>'+
+    '<button class="btn btn-p" onclick="salvarImplemento()">💾 Salvar Implemento</button>');
+}
+
+async function editImplemento(id) {
+  const [d, veics] = await Promise.all([api('/implementos/'+id), api('/veiculos')]);
+  openMo('Editar Implemento', fmImplementoForm(d, veics),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>'+
+    '<button class="btn btn-p" onclick="salvarImplemento('+id+')">💾 Salvar</button>');
+  setTimeout(() => { impTogglePagamento(d.CondicaoPagamento||''); impPreviewParcelas(); }, 100);
+}
+
+async function salvarImplemento(id) {
+  const gv = (elId, fb='') => document.getElementById(elId)?.value?.trim() || fb;
+  const cond = gv('i-cond');
+  const p = {
+    Descricao:            gv('i-desc'),
+    TipoCarroceria:       gv('i-tipo'),
+    Fabricante:           gv('i-fab'),
+    AnoFab:               parseInt(gv('i-ano'))  || null,
+    Paletes:              parseInt(gv('i-pal'))  || null,
+    Valor:                parseFloat(gv('i-valor')) || 0,
+    NF:                   gv('i-nf'),
+    DataFaturamento:      gv('i-dtfat')  || null,
+    DataChegada:          gv('i-dtcheg') || null,
+    ChassiVeiculo:        gv('i-chassi'),
+    NContratoFinanciamento: gv('i-ncont'),
+    Tara:                 parseFloat(gv('i-tara')) || null,
+    PBT:                  parseFloat(gv('i-pbt'))  || null,
+    ID_Veiculo:           parseInt(gv('i-vei'))  || null,
+    FornecedorCNPJ:       gv('i-forn-cnpj'),
+    FornecedorRazao:      gv('i-forn-razao'),
+    CondicaoPagamento:    cond,
+    NumeroParcelas:       (cond === 'Parcelado') ? (parseInt(gv('i-nparcelas')) || 2) : 1,
+    DataPrimeiraParcela:  gv('i-d1p') || null,
+  };
+  if (!p.Descricao) return toast('Descrição é obrigatória', 'er');
+  const r = await api(id ? '/implementos/'+id : '/implementos',
+    {method: id ? 'PUT' : 'POST', body: JSON.stringify(p)});
+  if (r && r.message && !r.error) {
+    closeMo(); toast(r.message); cadimplementos();
+    if (!id && r.vai_financiamento) {
+      setTimeout(() => abrirModalFinanciamentoImplemento(r.id, p), 400);
+    } else if (r.gerou_pagar) {
+      setTimeout(() => { navigate('tela_contas_pagar'); toast('Contas a Pagar geradas! ✓'); }, 400);
+    }
+  } else {
+    toast('Erro: ' + (r?.error || r?.message || 'Sem resposta'), 'er');
+  }
+}
+
+async function abrirModalFinanciamentoImplemento(impId, impData) {
+  window._fnEscolhaImpId   = impId;
+  window._fnEscolhaImpData = impData;
+
+  const impLabel = (impData.Descricao || 'Implemento #' + impId);
+  const valorRef = impData.Valor || 0;
+
+  var corpo =
+    '<div style="text-align:center;padding:8px 0">' +
+    '<div style="font-size:13px;font-weight:700;color:var(--txt);margin-bottom:6px">' + impLabel + '</div>' +
+    '<div style="font-size:12px;color:var(--txt3);margin-bottom:20px">' +
+      'Valor: <strong>R$ ' + valorRef.toLocaleString('pt-BR',{minimumFractionDigits:2}) + '</strong>' +
+    '</div>' +
+    '<div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap">' +
+
+    '<div onclick="fnEscolhaVincularImplemento()" style="cursor:pointer;flex:1;min-width:200px;max-width:260px;' +
+    'background:rgba(0,217,148,.07);border:2px solid rgba(0,217,148,.3);' +
+    'border-radius:12px;padding:18px 16px;transition:border-color .2s" ' +
+    'onmouseover="this.style.borderColor=\'var(--acc)\'" ' +
+    'onmouseout="this.style.borderColor=\'rgba(0,217,148,.3)\'">' +
+      '<div style="font-size:28px;margin-bottom:8px">&#128202;</div>' +
+      '<div style="font-weight:700;color:var(--acc);font-size:13px;margin-bottom:6px">Vincular agora</div>' +
+      '<div style="font-size:11px;color:var(--txt2)">Tenho a planilha do banco.<br>Importar parcelas agora.</div>' +
+    '</div>' +
+
+    '<div onclick="fnEscolhaPendenteImplemento()" style="cursor:pointer;flex:1;min-width:200px;max-width:260px;' +
+    'background:rgba(249,168,37,.07);border:2px solid rgba(249,168,37,.3);' +
+    'border-radius:12px;padding:18px 16px;transition:border-color .2s" ' +
+    'onmouseover="this.style.borderColor=\'#f9a825\'" ' +
+    'onmouseout="this.style.borderColor=\'rgba(249,168,37,.3)\'">' +
+      '<div style="font-size:28px;margin-bottom:8px">&#9203;</div>' +
+      '<div style="font-weight:700;color:#f9a825;font-size:13px;margin-bottom:6px">Deixar pendente</div>' +
+      '<div style="font-size:11px;color:var(--txt2)">Contrato ainda não chegou.<br>Vincular depois quando receber.</div>' +
+    '</div>' +
+
+    '</div></div>';
+
+  openMo('Implemento Financiado — O que deseja fazer?', corpo,
+    '<button class="btn btn-s" onclick="closeMo()">Fechar</button>');
+}
+
+async function fnEscolhaVincularImplemento() {
+  const impId   = window._fnEscolhaImpId;
+  const impData = window._fnEscolhaImpData;
+  closeMo();
+  await new Promise(r => setTimeout(r, 250));
+  await _abrirModalImpFinDirect(impId, impData);
+}
+
+async function fnEscolhaPendenteImplemento() {
+  closeMo();
+  toast('Implemento salvo como pendente de contrato');
+  await new Promise(r => setTimeout(r, 400));
+  navigate('implementos_pendentes_fin');
+}
+
+async function _abrirModalImpFinDirect(impId, impData, contIdPresel) {
+  const conts = await api('/contratos_financiamento');
+  _fnVeiId   = impId;
+  _fnVeiData = impData || {};
+  _fnModo    = 'excel';
+  _fnParcelasExcel = [];
+  _contratoCache = {};
+  conts.forEach(function(c) { _contratoCache[c.ID] = c; });
+
+  const valorRef  = impData ? (impData.Valor || 0) : 0;
+  const idContPre = contIdPresel != null ? contIdPresel : (impData ? (impData.IDContrato || 0) : 0);
+  const impLabel  = impData ? (impData.Descricao || 'Implemento #' + impId) : 'ID ' + impId;
+
+  const opts = conts.map(function(c) {
+    return '<option value="'+c.ID+'">'+c.NContrato+' — '+c.Banco+'</option>';
+  }).join('');
+
+  var bH = '';
+  bH += '<div style="max-height:75vh;overflow-y:auto;padding-right:4px">';
+  bH += '<div style="background:rgba(0,217,148,.07);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:12px">';
+  bH += '<strong style="color:var(--acc)">Implemento:</strong> ' + impLabel;
+  bH += ' &nbsp;&middot;&nbsp; <span style="color:var(--txt2)">Valor: <strong style="color:var(--acc)">R$ ';
+  bH += valorRef.toLocaleString('pt-BR', {minimumFractionDigits:2}) + '</strong></span></div>';
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">CONTRATO DE FINANCIAMENTO</div>';
+  bH += '<div class="fg"><div class="fgp ff"><label class="fl">Contrato *</label>';
+  bH += '<select class="fs" id="fn-cont" onchange="fnCarregarContrato(this.value);fnCarregarAnexos(parseInt(this.value)||0)">';
+  bH += '<option value="">-- Selecione --</option>' + opts + '</select></div></div>';
+  bH += '<div class="fg" style="margin-top:8px">';
+  bH += '<div class="fgp"><label class="fl">Data 1ª Parcela</label><input class="fi" id="fn-dt" type="date"></div>';
+  bH += '<div class="fgp"><label class="fl">Observação</label><input class="fi" id="fn-obs" placeholder="Observações"></div>';
+  bH += '</div></div>';
+  bH += '<div style="display:flex;gap:8px;margin-bottom:10px">';
+  bH += '<button id="btn-modo-excel" onclick="fnMudarModo(\'excel\')" class="btn btn-p" style="flex:1;font-size:12px">&#128202; Importar Planilha Excel</button>';
+  bH += '<button id="btn-modo-manual" onclick="fnMudarModo(\'manual\')" class="btn btn-s" style="flex:1;font-size:12px">&#9997;&#65039; Lançamento Manual</button>';
+  bH += '</div>';
+  bH += '<div id="fn-painel-excel">';
+  bH += '<div style="background:rgba(249,168,37,.06);border:1px solid rgba(249,168,37,.25);border-radius:10px;padding:14px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:#f9a825;margin-bottom:8px">IMPORTAR PLANILHA DO BANCO</div>';
+  bH += '<input type="file" id="fn-excel-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="fnLerPlanilha(this)">';
+  bH += '<button class="btn btn-s" style="font-size:12px" onclick="document.getElementById(\'fn-excel-file\').click()">&#128194; Selecionar arquivo</button>';
+  bH += '<span id="fn-excel-nome" style="font-size:11px;color:var(--txt3);margin-left:10px"></span>';
+  bH += '</div>';
+  bH += '<div id="fn-excel-preview"></div></div>';
+  bH += '<div id="fn-painel-manual" style="display:none">';
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">VALORES E PRAZOS</div>';
+  bH += '<div class="fg">';
+  bH += '<div class="fgp"><label class="fl">Valor Financiado (R$) *</label><input class="fi" id="fn-val" type="number" step="0.01" value="'+(valorRef||'')+'" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Carência (meses)</label><input class="fi" id="fn-carencia" type="number" min="0" value="0" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Parc. Juros Carência</label><input class="fi" id="fn-car-parcelas" type="number" min="1" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Amortização (meses) *</label><input class="fi" id="fn-amort" type="number" min="1" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '</div></div>';
+  bH += '<div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--acc2);margin-bottom:8px">TAXAS (% ao mês)</div>';
+  bH += '<div class="fg">';
+  bH += '<div class="fgp"><label class="fl">Juros Efetivos %a.m.</label><input class="fi" id="fn-juros" type="number" step="0.001" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Remun. Credor %a.m.</label><input class="fi" id="fn-credor" type="number" step="0.001" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Remun. BNDES %a.m.</label><input class="fi" id="fn-bndes" type="number" step="0.001" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl" style="color:var(--acc)">Taxa Total %a.m.</label><input class="fi" id="fn-taxa-total" readonly style="background:rgba(26,140,255,.08);color:var(--acc2);font-weight:700"></div>';
+  bH += '</div></div><div id="fn-preview"></div></div>';
+  bH += '</div>';
+
+  var fH = '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>';
+  fH += '<button class="btn btn-p" id="fn-btn-gerar" onclick="salvarFinanciamentoImplementoFin('+impId+')">Gerar Parcelas</button>';
+  openMo('Vincular Implemento a Financiamento', bH, fH);
+
+  if (idContPre) {
+    setTimeout(function() {
+      var sel = document.getElementById('fn-cont');
+      if (sel) { sel.value = idContPre; fnCarregarContrato(idContPre); }
+    }, 150);
+  }
+}
+
+async function salvarFinanciamentoImplementoFin(impId) {
+  const contId = parseInt(document.getElementById('fn-cont')?.value) || 0;
+  const d1     = document.getElementById('fn-dt')?.value || '';
+  const obs    = document.getElementById('fn-obs')?.value || '';
+  if (!contId) return toast('Selecione o contrato', 'er');
+
+  const btn = document.getElementById('fn-btn-gerar');
+  if (btn) { btn.disabled = true; btn.textContent = '⟳ Processando...'; }
+
+  if (_fnModo === 'excel') {
+    if (!_fnParcelasExcel.length) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Gerar Parcelas'; }
+      return toast('Nenhuma planilha importada', 'er');
+    }
+    const payload = {
+      IDContrato: contId, ID_Veiculo: impId,
+      DataInicio: d1 || new Date().toISOString().slice(0,10),
+      Obs: obs, TipoBem: 'Implemento', parcelas: _fnParcelasExcel
+    };
+    const r = await api('/financiamentos/gerar_parcelas_excel', {method:'POST', body:JSON.stringify(payload)});
+    if (r && r.message) {
+      await api('/implementos/'+impId+'/marcar_vinculado', {method:'POST', body:JSON.stringify({IDContrato:contId})});
+      closeMo(); toast(r.message + ' ✓');
+      atualizarBadgeImpPendentes();
+      cadimplementos();
+    } else toast('Erro: ' + (r?.error || 'desconhecido'), 'er');
+    return;
+  }
+
+  const val   = parseFloat(document.getElementById('fn-val')?.value)    || 0;
+  const amort = parseInt(document.getElementById('fn-amort')?.value)    || 0;
+  const car   = parseInt(document.getElementById('fn-carencia')?.value) || 0;
+  if (!val)   { if(btn){btn.disabled=false;btn.textContent='Gerar Parcelas';} return toast('Informe o valor financiado','er'); }
+  if (!amort) { if(btn){btn.disabled=false;btn.textContent='Gerar Parcelas';} return toast('Informe os meses de amortização','er'); }
+
+  const p = {
+    IDContrato: contId, ID_Veiculo: impId, ValorPrincipal: val,
+    AmortizacaoMeses: amort, CarenciaMeses: car,
+    NParcelasCarencia: parseInt(document.getElementById('fn-car-parcelas')?.value) || car || 0,
+    DataInicio: d1 || new Date().toISOString().slice(0,10),
+    JurosEfetivos:     parseFloat(document.getElementById('fn-juros')?.value)  || 0,
+    RemuneracaoCredor: parseFloat(document.getElementById('fn-credor')?.value) || 0,
+    RemuneracaoBNDES:  parseFloat(document.getElementById('fn-bndes')?.value)  || 0,
+    TipoBem: 'Implemento', Obs: obs
+  };
+  const r = await api('/financiamentos/gerar_parcelas', {method:'POST', body:JSON.stringify(p)});
+  if (r && r.message) {
+    await api('/implementos/'+impId+'/marcar_vinculado', {method:'POST', body:JSON.stringify({IDContrato:contId})});
+    closeMo(); toast(r.message + ' ✓');
+    atualizarBadgeImpPendentes();
+    cadimplementos();
+  } else toast('Erro: ' + (r?.error||'desconhecido'), 'er');
+}
+
+async function atualizarBadgeImpPendentes() {
+  try {
+    const conn = await api('/implementos');
+    const pend = conn.filter(i => i.CondicaoPagamento === 'Financiado' && (!i.StatusFin || i.StatusFin === 'Pendente'));
+    const nb = document.getElementById('nb-imp-pendentes');
+    if (nb) nb.textContent = pend.length > 0 ? pend.length : '';
+  } catch(e) {}
+}
+
+async function implementos_pendentes_fin() {
+  document.getElementById('tb-actions').innerHTML =
+    '<a href="/api/financiamentos/modelo_excel" class="btn btn-s" style="text-decoration:none" download>' +
+    '&#x1F4E5; Baixar Planilha Modelo</a>';
+  const [todos, conts] = await Promise.all([api('/implementos'), api('/contratos_financiamento')]);
+  const pendentes = todos.filter(i => i.CondicaoPagamento === 'Financiado' && (!i.StatusFin || i.StatusFin === 'Pendente'));
+
+  const nb = document.getElementById('nb-imp-pendentes');
+  if (nb) nb.textContent = pendentes.length > 0 ? pendentes.length : '';
+
+  if (!pendentes.length) {
+    document.getElementById('content').innerHTML =
+      '<div class="fa"><div class="empty" style="margin-top:60px">'+
+        '<div class="ei">✅</div>'+
+        '<p style="font-size:15px;font-weight:700;color:var(--acc)">Nenhum implemento pendente!</p>'+
+        '<p style="font-size:12px;color:var(--txt3)">Todos os implementos financiados já estão vinculados a contratos.</p>'+
+      '</div></div>';
+    return;
+  }
+
+  const contOpts = conts.map(c => '<option value="'+c.ID+'">'+c.NContrato+' — '+c.Banco+'</option>').join('');
+
+  const cards = pendentes.map(function(i) {
+    return '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:12px;padding:16px 18px;margin-bottom:12px">'+
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+        '<div style="flex:1;min-width:200px">'+
+          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'+
+            '<span style="font-size:22px">🔧</span>'+
+            '<span style="font-weight:700;font-size:14px;color:var(--txt)">'+(i.Descricao||'Implemento #'+i.ID)+'</span>'+
+          '</div>'+
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--txt2)">'+
+            (i.TipoCarroceria ? '<span>Tipo: <strong>'+i.TipoCarroceria+'</strong></span>' : '')+
+            (i.Fabricante ? '<span>Fab: <strong>'+i.Fabricante+'</strong></span>' : '')+
+            (i.AnoFab ? '<span>Ano: <strong>'+i.AnoFab+'</strong></span>' : '')+
+            '<span style="color:var(--acc);font-weight:600">R$ '+(i.Valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</span>'+
+          '</div>'+
+          '<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
+            '<select class="fs" id="sel-cont-imp-'+i.ID+'" style="flex:1;min-width:200px;max-width:320px;font-size:12px">'+
+              '<option value="">— Selecionar contrato —</option>'+contOpts+
+            '</select>'+
+          '</div>'+
+        '</div>'+
+        '<div style="display:flex;flex-direction:column;gap:8px;min-width:160px">'+
+          '<button class="btn btn-p" style="font-size:12px" onclick="vincularImplementoPendente('+i.ID+')">'+
+            '📊 Vincular e Importar Planilha'+
+          '</button>'+
+          '<button class="btn btn-s" style="font-size:11px;color:var(--txt3)" onclick="editImplemento('+i.ID+')">'+
+            '✏️ Editar Implemento'+
+          '</button>'+
+        '</div>'+
+      '</div>'+
+    '</div>';
+  }).join('');
+
+  document.getElementById('content').innerHTML =
+    '<div class="fa">'+
+    '<div style="background:rgba(249,168,37,.07);border:1px solid rgba(249,168,37,.25);border-radius:10px;'+
+    'padding:12px 16px;margin-bottom:16px;font-size:12px;color:var(--txt2)">'+
+      '<strong style="color:#f9a825">⏳ '+pendentes.length+' implemento'+(pendentes.length>1?'s':'')+' aguardando contrato oficial do banco</strong>'+
+      '<div style="margin-top:4px">Selecione o contrato e clique em <strong>Vincular e Importar Planilha</strong> quando receber o documento.</div>'+
+    '</div>'+
+    cards+
+    '</div>';
+}
+
+async function vincularImplementoPendente(impId) {
+  const selEl  = document.getElementById('sel-cont-imp-' + impId);
+  const contId = selEl?.value || '';
+  const impData = await api('/implementos/' + impId);
+  // NÃO marcar como vinculado aqui — só após confirmação em salvarFinImp()
+  await _abrirModalImpFinDirect(impId, impData, contId ? parseInt(contId) : null);
+}
+
+async function delImplemento(id){if(!confirm('Remover?'))return;await api('/implementos/'+id,{method:'DELETE'});toast('Removido');cadimplementos();}
+
+// ─── CONTA CONTÁBIL ────────────────────────────────────────────────────────────
+async function grupos_veiculo() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-p" onclick="novoGrupoVeiculo()">+ Novo Grupo</button>';
+  const data = await api('/grupos_veiculo');
+
+  const rows = data.map(g => {
+    const vincs = g.TotalVeiculos + g.TotalPlanoAlug + g.TotalPlanoProt;
+    const badges = [
+      g.TotalVeiculos   > 0 ? `<span class="badge bg-b" style="margin-right:4px">${g.TotalVeiculos} veículo${g.TotalVeiculos>1?'s':''}</span>` : '',
+      g.TotalPlanoAlug  > 0 ? `<span class="badge bg-b" style="margin-right:4px">${g.TotalPlanoAlug} plano${g.TotalPlanoAlug>1?'s':''} aluguel</span>` : '',
+      g.TotalPlanoProt  > 0 ? `<span class="badge bg-b">${g.TotalPlanoProt} plano${g.TotalPlanoProt>1?'s':''} proteção</span>` : '',
+    ].join('');
+    return `<tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="width:14px;height:14px;border-radius:50%;background:${g.Cor||'#00d994'};display:inline-block;flex-shrink:0"></span>
+          <strong style="font-size:13px">${g.Nome}</strong>
+        </div>
+      </td>
+      <td style="color:var(--txt2)">${g.Descricao||'<span style="color:var(--txt3)">—</span>'}</td>
+      <td>${badges || '<span class="badge bg-g">Livre</span>'}</td>
+      <td>${g.Ativo ? '<span class="badge bg-g">✅ Ativo</span>' : '<span class="badge" style="background:rgba(229,57,53,.15);color:var(--dng)">⏸ Inativo</span>'}</td>
+      <td><div style="display:flex;gap:4px">
+        <button class="btn btn-s btn-sm" onclick="editGrupoVeiculo(${g.ID})">✏️ Editar</button>
+        <button class="btn btn-d btn-sm" onclick="delGrupoVeiculo(${g.ID})"
+          ${vincs > 0 ? 'disabled title="Possui vínculos — não pode ser excluído" style="opacity:.4;cursor:not-allowed"' : ''}>🗑</button>
+      </div></td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="5"><div class="empty">
+    <div class="ei">🚛</div>
+    <p>Nenhum grupo cadastrado</p>
+    <p style="font-size:12px;color:var(--txt3)">Grupos classificam os veículos para planos de aluguel e proteção</p>
+  </div></td></tr>`;
+
+  document.getElementById('content').innerHTML = `<div class="fa">
+    <div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);
+      border-radius:10px;padding:10px 16px;margin-bottom:14px;font-size:12px;color:var(--txt2)">
+      💡 Grupos de veículos são usados no <strong>Cadastro de Veículos</strong>,
+      nos <strong>Planos de Aluguel</strong> e nos <strong>Planos de Proteção</strong>.
+      Um grupo só pode ser excluído se não houver vínculos.
+    </div>
+    <div class="tc"><div class="ovf"><table>
+      <thead><tr>
+        <th>Nome do Grupo</th><th>Descrição</th><th>Vínculos</th><th>Status</th><th>Ações</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div></div>
+  </div>`;
+}
+
+function fmGrupoVeiculo(d = {}) {
+  return `<div class="fg">
+    <div class="fgp ff">
+      <label class="fl">Nome do Grupo *</label>
+      <input class="fi" id="gv-nome" value="${d.Nome||''}" placeholder="Ex: Leve, Médio, Pesado, SUV, Utilitário..." autofocus>
+    </div>
+    <div class="fgp ff">
+      <label class="fl">Descrição</label>
+      <input class="fi" id="gv-desc" value="${d.Descricao||''}" placeholder="Descreva os veículos deste grupo">
+    </div>
+    <div class="fgp">
+      <label class="fl">Cor de Identificação</label>
+      <input class="fi" id="gv-cor" type="color" value="${d.Cor||'#00d994'}" style="height:38px;padding:2px 6px">
+    </div>
+    <div class="fgp">
+      <label class="fl">Status</label>
+      <select class="fs" id="gv-ativo">
+        <option value="1" ${(d.Ativo??1) ? 'selected' : ''}>✅ Ativo</option>
+        <option value="0" ${d.Ativo===0 ? 'selected' : ''}>⏸ Inativo</option>
+      </select>
+    </div>
+  </div>`;
+}
+
+function novoGrupoVeiculo() {
+  openMo('🚛 Novo Grupo de Veículos', fmGrupoVeiculo(),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarGrupoVeiculo()">Salvar</button>');
+}
+
+async function editGrupoVeiculo(id) {
+  const data = await api('/grupos_veiculo');
+  const d = data.find(g => g.ID === id) || {};
+  openMo('✏️ Editar Grupo de Veículos', fmGrupoVeiculo(d),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarGrupoVeiculo(' + id + ')">Salvar</button>');
+}
+
+async function salvarGrupoVeiculo(id) {
+  const nome = document.getElementById('gv-nome')?.value?.trim();
+  if (!nome) return toast('Nome é obrigatório', 'er');
+  const p = {
+    Nome:     nome,
+    Descricao: document.getElementById('gv-desc').value,
+    Cor:      document.getElementById('gv-cor').value,
+    Ativo:    parseInt(document.getElementById('gv-ativo').value),
+  };
+  const r = await api(id ? '/grupos_veiculo/'+id : '/grupos_veiculo',
+    {method: id ? 'PUT' : 'POST', body: JSON.stringify(p)});
+  if (r.error) return toast(r.error, 'er');
+  closeMo(); toast(r.message || 'Salvo'); grupos_veiculo();
+}
+
+async function delGrupoVeiculo(id) {
+  if (!confirm('Remover este grupo?')) return;
+  const r = await api('/grupos_veiculo/' + id, {method: 'DELETE'});
+  if (r.error) return toast(r.error, 'er');
+  toast('Removido'); grupos_veiculo();
+}
+
+// Helper: carrega grupos como <option> numa select
+async function _loadGruposOpts(selId, selectedId) {
+  const grupos = await api('/grupos_veiculo');
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— Nenhum —</option>' +
+    grupos.filter(g => g.Ativo).map(g =>
+      `<option value="${g.ID}" data-nome="${g.Nome}" data-cor="${g.Cor||'#00d994'}"
+        ${g.ID == selectedId ? 'selected' : ''}>${g.Nome}</option>`
+    ).join('');
+}
+
+async function cadsegmentos() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-p" onclick="novoSegmento()">+ Novo Segmento</button>';
+
+  const data = await api('/segmentos');
+
+  const rows = data.map(s => {
+    const temVinculos = s.TotalVeiculos > 0;
+    return `<tr>
+      <td><strong style="font-size:13px">${s.Nome}</strong></td>
+      <td style="color:var(--txt2)">${s.Descricao||'<span style="color:var(--txt3)">—</span>'}</td>
+      <td style="text-align:center">
+        ${temVinculos
+          ? `<span class="badge bg-b">${s.TotalVeiculos} veículo${s.TotalVeiculos>1?'s':''}</span>`
+          : '<span class="badge bg-g">Livre</span>'}
+      </td>
+      <td><div style="display:flex;gap:4px">
+        <button class="btn btn-s btn-sm" onclick="editSegmento(${s.ID})">✏️ Editar</button>
+        <button class="btn btn-d btn-sm" onclick="delSegmento(${s.ID},'${s.Nome.replace(/'/g,"\\'")}')"
+          ${temVinculos ? 'disabled title="Possui veículos vinculados" style=\'opacity:.4;cursor:not-allowed\'' : ''}>🗑</button>
+      </div></td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="4"><div class="empty">
+    <div class="ei">🏷️</div>
+    <p>Nenhum segmento cadastrado</p>
+    <p style="font-size:12px;color:var(--txt3)">Clique em <strong>+ Novo Segmento</strong> para começar</p>
+  </div></td></tr>`;
+
+  document.getElementById('content').innerHTML = `<div class="fa">
+    <div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:10px 16px;margin-bottom:14px;font-size:12px;color:var(--txt2)">
+      💡 Segmentos classificam os veículos por tipo de operação. Um segmento só pode ser excluído se não houver veículos vinculados.
+    </div>
+    <div class="tc"><div class="ovf"><table>
+      <thead><tr>
+        <th>Nome do Segmento</th>
+        <th>Descrição</th>
+        <th style="text-align:center">Veículos</th>
+        <th>Ações</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div></div>
+  </div>`;
+}
+
+function fmSegmento(d={}) {
+  return `<div class="fg">
+    <div class="fgp ff">
+      <label class="fl">Nome do Segmento *</label>
+      <input class="fi" id="sg-nome" value="${d.Nome||''}" placeholder="Ex: Pesada HL, Leve Grupo, Motos Diárias" autofocus>
+    </div>
+    <div class="fgp ff">
+      <label class="fl">Descrição <span style="color:var(--txt3);font-weight:400">(opcional)</span></label>
+      <input class="fi" id="sg-desc" value="${d.Descricao||''}" placeholder="Breve descrição do segmento">
+    </div>
+  </div>`;
+}
+
+function novoSegmento() {
+  openMo('Novo Segmento', fmSegmento(),
+    `<button class="btn btn-s" onclick="closeMo()">Cancelar</button>
+     <button class="btn btn-p" onclick="salvarSegmento()">💾 Salvar</button>`);
+  setTimeout(() => document.getElementById('sg-nome')?.focus(), 100);
+}
+
+async function editSegmento(id) {
+  const lista = await api('/segmentos');
+  const d = lista.find(s => s.ID === id) || {};
+  openMo('Editar Segmento', fmSegmento(d),
+    `<button class="btn btn-s" onclick="closeMo()">Cancelar</button>
+     <button class="btn btn-p" onclick="salvarSegmento(${id})">💾 Salvar</button>`);
+  setTimeout(() => document.getElementById('sg-nome')?.focus(), 100);
+}
+
+async function salvarSegmento(id) {
+  const nome = document.getElementById('sg-nome')?.value?.trim();
+  const desc = document.getElementById('sg-desc')?.value?.trim();
+  if (!nome) return toast('Nome é obrigatório', 'er');
+  const r = await api(id ? '/segmentos/'+id : '/segmentos',
+    { method: id ? 'PUT' : 'POST', body: JSON.stringify({ Nome: nome, Descricao: desc }) });
+  if (r?.error) return toast(r.error, 'er');
+  closeMo();
+  toast(r?.message || 'Salvo');
+  cadsegmentos();
+}
+
+async function delSegmento(id, nome) {
+  if (!confirm(`Excluir o segmento "${nome}"?`)) return;
+  const r = await api('/segmentos/'+id, { method: 'DELETE' });
+  if (r?.error) return toast(r.error, 'er');
+  toast('Segmento excluído');
+  cadsegmentos();
+}
+
+// ─── CONTRATOS FINANCIAMENTO ───────────────────────────────────────────────────
+async function exportarContratosFinanciamento() {
+  const data = await api('/contratos_financiamento');
+  exportarCSV(data, 'contratos_financiamento_' + new Date().toISOString().slice(0,10) + '.csv', []);
+}
+
+async function tela_fipe_catalogo() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-s" onclick="exportarFipeCatalogo()" title="Exportar catálogo FIPE em CSV">⬇️ Exportar CSV</button>';
+  const catalogo = await api('/fipe/catalogo');
+
+  document.getElementById('content').innerHTML = `<div class="fa">
+
+    <!-- BUSCA POR PLACA -->
+    <div style="background:linear-gradient(135deg,rgba(124,77,255,.08),rgba(26,140,255,.05));border:1px solid rgba(124,77,255,.3);border-radius:12px;padding:20px 24px;margin-bottom:18px">
+      <div style="font-size:13px;font-weight:700;color:#7c4dff;letter-spacing:.5px;margin-bottom:2px">🚗 CONSULTA POR PLACA</div>
+      <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">Busca primeiro na frota cadastrada — se não encontrar, consulta a API externa (requer token em ⚙️ Configurações)</div>
+      <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <div style="flex:1;min-width:160px;max-width:260px">
+          <label class="fl">Placa do Veículo</label>
+          <input class="fi" id="placa-input"
+            placeholder="ex: ABC1D23 ou ABC1234"
+            style="font-family:monospace;font-size:15px;letter-spacing:2px;text-transform:uppercase"
+            oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"
+            onkeydown="if(event.key==='Enter')buscarPorPlaca()">
+        </div>
+        <button class="btn btn-p" style="height:38px;padding:0 22px;background:#7c4dff;border-color:#7c4dff" onclick="buscarPorPlaca()">
+          🔍 Consultar Placa
+        </button>
+      </div>
+      <div id="placa-resultado" style="margin-top:14px"></div>
+    </div>
+
+    <!-- BUSCA POR CÓDIGO FIPE -->
+    <div style="background:linear-gradient(135deg,rgba(0,217,148,.08),rgba(26,140,255,.05));border:1px solid rgba(0,217,148,.25);border-radius:12px;padding:20px 24px;margin-bottom:18px">
+      <div style="font-size:13px;font-weight:700;color:var(--acc);letter-spacing:.5px;margin-bottom:2px">🔍 BUSCA DIRETA POR CÓDIGO FIPE</div>
+      <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">Digite o código e pressione Enter — consulta direto na tabela FIPE oficial</div>
+      <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <div style="flex:1;min-width:160px;max-width:260px">
+          <label class="fl">Código FIPE</label>
+          <input class="fi" id="fipe-cod-input"
+            placeholder="ex: 004278-1"
+            style="font-family:monospace;font-size:15px;letter-spacing:1px;text-transform:uppercase"
+            oninput="this.value=this.value.toUpperCase()"
+            onkeydown="if(event.key==='Enter')buscarCodigoFIPE()">
+        </div>
+        <button class="btn btn-p" style="height:38px;padding:0 22px" onclick="buscarCodigoFIPE()">
+          🔍 Buscar na FIPE
+        </button>
+      </div>
+      <div id="fipe-resultado" style="margin-top:14px"></div>
+    </div>
+
+    <!-- BUSCA HIERÁRQUICA -->
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:12px;padding:20px 24px;margin-bottom:18px">
+      <div style="font-size:13px;font-weight:700;color:var(--txt2);margin-bottom:2px">🗂 NAVEGAÇÃO HIERÁRQUICA</div>
+      <div style="font-size:11px;color:var(--txt3);margin-bottom:14px">Tipo → Marca → Modelo → Ano — carrega dados diretamente da tabela FIPE</div>
+      <div class="fg">
+        <div class="fgp">
+          <label class="fl">Tipo de Veículo</label>
+          <select class="fs" id="fh-tipo" onchange="fhCarregarMarcas(this.value)">
+            <option value="">-- Selecione --</option>
+            <option value="cars">🚗 Automóveis / Utilitários</option>
+            <option value="motorcycles">🏍 Motos</option>
+            <option value="trucks">🚛 Caminhões / Ônibus</option>
+          </select>
+        </div>
+        <div class="fgp">
+          <label class="fl">Marca</label>
+          <select class="fs" id="fh-marca" disabled onchange="fhCarregarModelos(this.value)">
+            <option value="">-- Selecione o Tipo --</option>
+          </select>
+        </div>
+        <div class="fgp">
+          <label class="fl">Modelo</label>
+          <select class="fs" id="fh-modelo" disabled onchange="fhCarregarAnos(this.value)">
+            <option value="">-- Selecione a Marca --</option>
+          </select>
+        </div>
+        <div class="fgp">
+          <label class="fl">Ano / Combustível</label>
+          <select class="fs" id="fh-ano" disabled onchange="fhMostrarDetalhe(this.value)">
+            <option value="">-- Selecione o Modelo --</option>
+          </select>
+        </div>
+      </div>
+      <div id="fh-resultado" style="margin-top:12px"></div>
+    </div>
+
+    <!-- CATÁLOGO LOCAL -->
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:12px;padding:20px 24px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--txt2)">📚 CATÁLOGO LOCAL</div>
+          <div style="font-size:11px;color:var(--txt3)" id="cat-count">${catalogo.length} veículo(s) cadastrado(s)</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="sb"><span>🔍</span><input id="cat-busca-q" placeholder="Buscar..." oninput="filtrarCatalogo(this.value)"></div>
+          <select class="fs" id="cat-filtro-tipo" onchange="filtrarCatalogo(document.getElementById('cat-busca-q').value)" style="width:160px">
+            <option value="">Todos os tipos</option>
+            <option value="cars">🚗 Automóveis</option>
+            <option value="motorcycles">🏍 Motos</option>
+            <option value="trucks">🚛 Caminhões</option>
+          </select>
+        </div>
+      </div>
+      <div class="ovf">
+        <table>
+          <thead><tr>
+            <th>Código FIPE</th><th>Tipo</th><th>Marca</th><th>Modelo</th>
+            <th>Ano</th><th>Combustível</th><th>Valor FIPE</th><th>Referência</th><th>Ações</th>
+          </tr></thead>
+          <tbody id="cat-tbody">${renderCatalogoRows(catalogo)}</tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>`;
+}
+
+// ── RENDERIZAR TABELA ─────────────────────────────────────────────────────────
+function renderCatalogoRows(data) {
+  const ICON = { cars:'🚗', motorcycles:'🏍', trucks:'🚛' };
+  if (!data.length) return `<tr><td colspan="9"><div class="empty">
+    <div class="ei">🔍</div>
+    <p>Catálogo vazio</p>
+    <p style="font-size:12px;color:var(--txt3)">Busque por código FIPE ou navegue hierarquicamente para adicionar veículos</p>
+  </div></td></tr>`;
+  return data.map(v => `<tr>
+    <td><code style="background:rgba(0,217,148,.12);color:var(--acc);padding:2px 8px;border-radius:4px;font-size:12px;letter-spacing:.5px">${v.CodFipe}</code></td>
+    <td style="font-size:13px">${ICON[v.TipoVeiculo]||'🚗'}</td>
+    <td><strong>${v.Marca||'—'}</strong></td>
+    <td>${v.Modelo||'—'}</td>
+    <td style="color:var(--txt2)">${v.AnoModelo||'—'}</td>
+    <td><span style="background:var(--sur3);padding:2px 7px;border-radius:10px;font-size:11px">${v.Combustivel||'—'}</span></td>
+    <td style="color:var(--acc);font-weight:600">${v.ValorFIPE||'—'}</td>
+    <td style="font-size:11px;color:var(--txt3)">${v.MesReferencia||'—'}</td>
+    <td>
+      <div style="display:flex;gap:4px">
+        <button class="btn btn-p btn-sm" title="Usar no cadastro de veículo" onclick="usarNoCadastro(${v.ID})">+ Cadastrar</button>
+        <button class="btn btn-d btn-sm" onclick="delCatalogo(${v.ID})">🗑</button>
+      </div>
+    </td>
+  </tr>`).join('');
+}
+
+async function filtrarCatalogo(q) {
+  const tipo = document.getElementById('cat-filtro-tipo')?.value || '';
+  const data = await api('/fipe/catalogo?q=' + encodeURIComponent(q||'') + '&tipo=' + tipo);
+  const tbody = document.getElementById('cat-tbody');
+  const count = document.getElementById('cat-count');
+  if (tbody) tbody.innerHTML = renderCatalogoRows(data);
+  if (count) count.textContent = data.length + ' veículo(s) encontrado(s)';
+}
+
+// ── BUSCA POR CÓDIGO FIPE (browser → API FIPE direto) ─────────────────────────
+async function buscarCodigoFIPE() {
+  const cod = document.getElementById('fipe-cod-input')?.value?.trim();
+  if (!cod) return toast('Digite o código FIPE', 'er');
+
+  const res = document.getElementById('fipe-resultado');
+  res.innerHTML = `<div style="color:var(--txt3);font-size:12px;display:flex;gap:8px;align-items:center">
+    <span style="display:inline-block;animation:spin 1s linear infinite;font-size:16px">⟳</span>
+    Consultando tabela FIPE...</div>`;
+
+  // Tentar nos 3 tipos de veículo
+  let encontrado = null;
+  let tipoEncontrado = '';
+  for (const tipo of ['cars','motorcycles','trucks']) {
+    const anos = await fipeApi(`/${tipo}/${cod}/years`);
+    if (Array.isArray(anos) && anos.length > 0) {
+      tipoEncontrado = tipo;
+      // Pegar ano mais recente para exibir detalhes
+      const detalhe = await fipeApi(`/${tipo}/${cod}/years/${anos[0].code}`);
+      if (detalhe && detalhe.brand) {
+        const anosValidos = anos.filter(a => { const y = parseInt(a.name); return isNaN(y) || (y >= 1950 && y <= new Date().getFullYear() + 2); });
+        encontrado = { ...detalhe, anos: anosValidos.length ? anosValidos : anos, tipoId: tipo };
+        break;
+      }
+    }
+  }
+
+  if (!encontrado) {
+    res.innerHTML = `<div style="background:rgba(255,80,80,.08);border:1px solid rgba(255,80,80,.2);border-radius:8px;padding:12px 16px;color:#ff6b6b;font-size:13px">
+      ❌ Código FIPE <strong>${cod}</strong> não encontrado.<br>
+      <span style="font-size:11px;color:var(--txt3)">Verifique o formato (ex: 004278-1) e tente novamente.</span>
+    </div>`;
+    return;
+  }
+
+  window._fipeAtual = encontrado;
+
+  const ICON = { cars:'🚗', motorcycles:'🏍', trucks:'🚛' };
+  const TIPO_PT = { cars:'Automóvel/Utilitário', motorcycles:'Moto', trucks:'Caminhão/Ônibus' };
+  const icon = ICON[encontrado.tipoId] || '🚗';
+
+  res.innerHTML = `<div style="background:rgba(0,217,148,.06);border:1px solid rgba(0,217,148,.25);border-radius:10px;padding:16px 18px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div style="flex:1;min-width:200px">
+        <div style="font-size:16px;font-weight:700;color:var(--txt);margin-bottom:8px">
+          ${icon} ${encontrado.brand} — ${encontrado.model}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+          <span style="background:rgba(0,217,148,.12);color:var(--acc);padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600">
+            ${encontrado.codeFipe}
+          </span>
+          <span style="background:rgba(26,140,255,.12);color:var(--acc2);padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600">
+            💰 ${encontrado.price || '—'}
+          </span>
+          <span style="background:var(--sur3);padding:3px 10px;border-radius:20px;font-size:11px;color:var(--txt2)">
+            ${TIPO_PT[encontrado.tipoId]}
+          </span>
+          <span style="background:var(--sur3);padding:3px 10px;border-radius:20px;font-size:11px;color:var(--txt3)">
+            ${encontrado.referenceMonth || ''}
+          </span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <label class="fl" style="margin:0;white-space:nowrap">Selecionar ano:</label>
+          <select class="fs" id="fipe-sel-ano" style="max-width:280px;flex:1"
+            onchange="atualizarValorFIPE(this.value)">
+            ${encontrado.anos.filter(a => { const y = parseInt(a.name); return isNaN(y) || (y >= 1950 && y <= new Date().getFullYear() + 2); }).map(a => `<option value="${a.code}" ${a.code===encontrado.anos[0].code?'selected':''}>${a.name}</option>`).join('')}
+          </select>
+        </div>
+        <div id="fipe-preco-atualizado" style="margin-top:6px;font-size:11px;color:var(--txt3)"></div>
+      </div>
+      <button class="btn btn-p" style="height:40px;padding:0 20px;white-space:nowrap;align-self:flex-start"
+        onclick="salvarFIPENoCatalogo()">
+        ✅ Adicionar ao Catálogo
+      </button>
+    </div>
+  </div>`;
+}
+
+async function atualizarValorFIPE(anoId) {
+  const fipe = window._fipeAtual;
+  if (!fipe || !anoId) return;
+  const info = document.getElementById('fipe-preco-atualizado');
+  if (info) info.innerHTML = '<span style="animation:spin 1s linear infinite;display:inline-block">⟳</span> Buscando preço...';
+  const d = await fipeApi(`/${fipe.tipoId}/${fipe.codeFipe}/years/${anoId}`);
+  if (d && d.price) {
+    const myValido = d.modelYear && d.modelYear < 9000 ? d.modelYear : parseInt(anoId) || null;
+    window._fipeAtual = { ...fipe, ...d, modelYear: myValido, tipoId: fipe.tipoId, anos: fipe.anos };
+    if (info) info.innerHTML = `<span style="color:var(--acc);font-weight:600">💰 ${d.price}</span> — ${d.modelYear} ${d.fuel}`;
+  }
+}
+
+async function salvarFIPENoCatalogo() {
+  const d = window._fipeAtual;
+  if (!d) return toast('Nenhum veículo selecionado', 'er');
+
+  const anoEl = document.getElementById('fipe-sel-ano');
+  const anoText = anoEl?.options[anoEl?.selectedIndex]?.text || '';
+  // Extrair ano do texto do dropdown (ex: "2025 Flex" -> 2025), ignorar modelYear que pode ser 32000
+  const anoFromText = parseInt(anoText);
+  const anoNum = (anoFromText >= 1950 && anoFromText <= new Date().getFullYear() + 2) ? anoFromText : (d.modelYear && d.modelYear < 9000 ? d.modelYear : null);
+  const TIPO_PT = { cars:'Automóveis/Utilitários', motorcycles:'Motos', trucks:'Caminhões/Ônibus' };
+
+  const payload = {
+    CodFipe:        d.codeFipe,
+    TipoVeiculo:    d.tipoId,
+    CategoriaFIPE:  TIPO_PT[d.tipoId] || '',
+    Marca:          d.brand,
+    Modelo:         d.model,
+    AnoModelo:      anoNum,
+    Combustivel:    d.fuel || '',
+    ValorFIPE:      d.price || '',
+    MesReferencia:  d.referenceMonth || ''
+  };
+
+  const r = await api('/fipe/catalogo', { method:'POST', body:JSON.stringify(payload) });
+  if (r.message) {
+    toast(r.message);
+    // Refresh catálogo table
+    const data = await api('/fipe/catalogo');
+    const tbody = document.getElementById('cat-tbody');
+    const count = document.getElementById('cat-count');
+    if (tbody) tbody.innerHTML = renderCatalogoRows(data);
+    if (count) count.textContent = data.length + ' veículo(s) cadastrado(s)';
+  }
+}
+
+// ── BUSCA HIERÁRQUICA (browser → API FIPE) ───────────────────────────────────
+let _fhCtx = { tipo:'', marcaId:'', marcaNome:'', modeloId:'', modeloNome:'' };
+
+async function fhCarregarMarcas(tipo) {
+  _fhCtx = { tipo, marcaId:'', marcaNome:'', modeloId:'', modeloNome:'' };
+  const marcaEl = document.getElementById('fh-marca');
+  const modeloEl = document.getElementById('fh-modelo');
+  const anoEl = document.getElementById('fh-ano');
+  modeloEl.innerHTML = '<option value="">-- Selecione a Marca --</option>';
+  anoEl.innerHTML = '<option value="">-- Selecione o Modelo --</option>';
+  modeloEl.disabled = true; anoEl.disabled = true;
+  document.getElementById('fh-resultado').innerHTML = '';
+
+  if (!tipo) { marcaEl.innerHTML = '<option value="">-- Selecione o Tipo --</option>'; marcaEl.disabled = true; return; }
+
+  marcaEl.innerHTML = '<option>⟳ Carregando...</option>'; marcaEl.disabled = true;
+  const data = await fipeApi(`/${tipo}/brands`);
+  if (data.error) { marcaEl.innerHTML = `<option>❌ ${data.error}</option>`; return; }
+  marcaEl.innerHTML = '<option value="">-- Selecione a Marca --</option>' +
+    data.map(m => `<option value="${m.code}">${m.name}</option>`).join('');
+  marcaEl.disabled = false;
+}
+
+async function fhCarregarModelos(marcaId) {
+  _fhCtx.marcaId = marcaId;
+  _fhCtx.marcaNome = document.getElementById('fh-marca')?.selectedOptions[0]?.text || '';
+  const modeloEl = document.getElementById('fh-modelo');
+  const anoEl = document.getElementById('fh-ano');
+  anoEl.innerHTML = '<option value="">-- Selecione o Modelo --</option>'; anoEl.disabled = true;
+  document.getElementById('fh-resultado').innerHTML = '';
+
+  if (!marcaId) { modeloEl.innerHTML = '<option value="">-- Selecione a Marca --</option>'; modeloEl.disabled = true; return; }
+
+  modeloEl.innerHTML = '<option>⟳ Carregando...</option>'; modeloEl.disabled = true;
+  const data = await fipeApi(`/${_fhCtx.tipo}/brands/${marcaId}/models`);
+  if (data.error) { modeloEl.innerHTML = `<option>❌ ${data.error}</option>`; return; }
+  modeloEl.innerHTML = '<option value="">-- Selecione o Modelo --</option>' +
+    data.map(m => `<option value="${m.code}">${m.name}</option>`).join('');
+  modeloEl.disabled = false;
+}
+
+async function fhCarregarAnos(modeloId) {
+  _fhCtx.modeloId = modeloId;
+  _fhCtx.modeloNome = document.getElementById('fh-modelo')?.selectedOptions[0]?.text || '';
+  const anoEl = document.getElementById('fh-ano');
+  document.getElementById('fh-resultado').innerHTML = '';
+
+  if (!modeloId) { anoEl.innerHTML = '<option value="">-- Selecione o Modelo --</option>'; anoEl.disabled = true; return; }
+
+  anoEl.innerHTML = '<option>⟳ Carregando...</option>'; anoEl.disabled = true;
+  const data = await fipeApi(`/${_fhCtx.tipo}/brands/${_fhCtx.marcaId}/models/${modeloId}/years`);
+  if (data.error) { anoEl.innerHTML = `<option>❌ ${data.error}</option>`; return; }
+  anoEl.innerHTML = '<option value="">-- Selecione o Ano --</option>' +
+    data.map(a => `<option value="${a.code}">${a.name}</option>`).join('');
+  anoEl.disabled = false;
+}
+
+async function fhMostrarDetalhe(anoId) {
+  const res = document.getElementById('fh-resultado');
+  if (!anoId) { res.innerHTML = ''; return; }
+  res.innerHTML = `<div style="color:var(--txt3);font-size:12px;display:flex;gap:8px;align-items:center">
+    <span style="animation:spin 1s linear infinite;display:inline-block">⟳</span> Buscando dados FIPE...</div>`;
+
+  const d = await fipeApi(`/${_fhCtx.tipo}/brands/${_fhCtx.marcaId}/models/${_fhCtx.modeloId}/years/${anoId}`);
+  if (!d || d.error) { res.innerHTML = `<div style="color:#ff6b6b">❌ ${d?.error||'Erro ao buscar'}</div>`; return; }
+
+  const ICON = { cars:'🚗', motorcycles:'🏍', trucks:'🚛' };
+  const TIPO_PT = { cars:'Automóvel/Utilitário', motorcycles:'Moto', trucks:'Caminhão/Ônibus' };
+  window._fhDetalhe = { ...d, tipoId: _fhCtx.tipo };
+
+  res.innerHTML = `<div style="background:rgba(26,140,255,.06);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:16px 18px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div style="flex:1">
+        <div style="font-size:15px;font-weight:700;color:var(--txt);margin-bottom:8px">
+          ${ICON[_fhCtx.tipo]||'🚗'} ${d.brand} — ${d.model}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span style="background:rgba(0,217,148,.12);color:var(--acc);padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600">
+            ${d.codeFipe}
+          </span>
+          <span style="background:rgba(26,140,255,.12);color:var(--acc2);padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600">
+            💰 ${d.price || '—'}
+          </span>
+          <span style="background:var(--sur3);padding:3px 10px;border-radius:20px;font-size:11px;color:var(--txt2)">
+            ${d.modelYear} — ${d.fuel}
+          </span>
+          <span style="background:var(--sur3);padding:3px 10px;border-radius:20px;font-size:11px;color:var(--txt3)">
+            ${d.referenceMonth || ''}
+          </span>
+        </div>
+      </div>
+      <button class="btn btn-p" style="height:40px;padding:0 20px;white-space:nowrap;align-self:flex-start"
+        onclick="salvarHierNoCatalogo()">
+        ✅ Adicionar ao Catálogo
+      </button>
+    </div>
+  </div>`;
+}
+
+async function salvarHierNoCatalogo() {
+  const d = window._fhDetalhe;
+  if (!d) return toast('Selecione um veículo', 'er');
+  const TIPO_PT = { cars:'Automóveis/Utilitários', motorcycles:'Motos', trucks:'Caminhões/Ônibus' };
+  const payload = {
+    CodFipe: d.codeFipe, TipoVeiculo: d.tipoId,
+    CategoriaFIPE: TIPO_PT[d.tipoId]||'',
+    Marca: d.brand, Modelo: d.model,
+    AnoModelo: d.modelYear, Combustivel: d.fuel||'',
+    ValorFIPE: d.price||'', MesReferencia: d.referenceMonth||''
+  };
+  const r = await api('/fipe/catalogo', { method:'POST', body:JSON.stringify(payload) });
+  if (r.message) {
+    toast(r.message);
+    const data = await api('/fipe/catalogo');
+    const tbody = document.getElementById('cat-tbody');
+    const count = document.getElementById('cat-count');
+    if (tbody) tbody.innerHTML = renderCatalogoRows(data);
+    if (count) count.textContent = data.length + ' veículo(s) cadastrado(s)';
+  }
+}
+
+// ── AÇÕES DO CATÁLOGO ─────────────────────────────────────────────────────────
+async function delCatalogo(id) {
+  if (!confirm('Remover do catálogo?')) return;
+  await api('/fipe/catalogo/' + id, { method:'DELETE' });
+  toast('Removido do catálogo');
+  tela_fipe_catalogo();
+}
+
+async function usarNoCadastro(id) {
+  const cats = await api('/fipe/catalogo');
+  const v = cats.find(x => x.ID === id);
+  if (!v) return;
+  toast(`Abrindo cadastro com ${v.Marca} ${v.Modelo}...`);
+  // Navegar para veículos e pré-preencher
+  setTimeout(() => {
+    document.querySelector('[data-pg="cadveiculos"]')?.click();
+    setTimeout(() => {
+      document.querySelector('#tb-actions .btn-p')?.click();
+      setTimeout(() => {
+        if ($('v-fipe')) $('v-fipe').value = v.CodFipe || '';
+        if ($('v-desc')) $('v-desc').value = `${v.Marca} ${v.Modelo}`.trim();
+        if ($('v-comb')) $('v-comb').value = v.Combustivel || '';
+        if ($('v-anom') && v.AnoModelo) $('v-anom').value = v.AnoModelo;
+        toast(`Dados FIPE preenchidos ✓`);
+      }, 500);
+    }, 250);
+  }, 300);
+}
+
+// ─── HELPERS (movido para o topo) ───────────────────────────────────────────
+async function verParcelasFin(id,nc){
+  const data=await api('/parcelas_financiamento?contrato_id='+id);
+  const rows=data.map(p=>`<tr>
+    <td>${p.Parcela}</td><td>${fmtD(p.Vencimento)}</td>
+    <td>${fmt(p.VlrPrincipal)}</td><td>${fmt(p.Juros)}</td>
+    <td><strong>${fmt(p.TotalParcela)}</strong></td><td>${sBadge(p.Situacao)}</td>
+    <td>${p.Pagamento?fmtD(p.Pagamento):'—'}</td>
+    <td>${p.Situacao!=='Paga'?`<button class="btn btn-p btn-sm" onclick="pagarParcFin(${p.ID})">💳 Baixar</button>`:''}</td>
+  </tr>`).join('');
+  openMo(`Parcelas — ${nc}`,`<div class="ovf"><table style="font-size:11px">
+    <thead><tr><th>#</th><th>Vencimento</th><th>Principal</th><th>Juros</th><th>Total</th><th>Status</th><th>Pagamento</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`,'');
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => { navigate('dashboard'); atualizarBadgePendentes(); atualizarBadgeImpPendentes(); });
+document.addEventListener('click', e => {
+  if(window.innerWidth<=900){
+    const sb=document.getElementById('sb');
+    if(sb.classList.contains('open')&&!sb.contains(e.target)&&!e.target.classList.contains('mtog'))
+      sb.classList.remove('open');
+  }
+});
+
+// ─── IMPORTAR PDF BNB/FNE ──────────────────────────────────────────────────
+// Estado global da tela de importação
+let _pdfDados = null;  // { cabecalho, parcelas, totais }
+
+async function exportarImplementos() {
+  const data = await api('/implementos');
+  exportarCSV(data, 'implementos_' + new Date().toISOString().slice(0,10) + '.csv', ['Anexos']);
+}
+
+async function venda_frota_pg() {
+  document.getElementById('tb-actions').innerHTML =
+    `<button class="btn btn-p" onclick="vwStart()">+ Nova Venda</button>`;
+  await vwLista();
+}
+
+// ── LISTA DE VENDAS ──────────────────────────────────────────────────────────
+async function vwLista() {
+  document.getElementById('tb-actions').innerHTML =
+    `<button class="btn btn-p" onclick="vwStart()">+ Nova Venda</button>`;
+  document.getElementById('content').innerHTML =
+    '<div class="ld"><div class="sp"></div>Carregando...</div>';
+
+  const rows = await fetch('/api/vendas_frota').then(r => r.json()).catch(() => []);
+
+  function fmtBR(v) { return 'R$ ' + parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function fmtD(s)  { if(!s) return '—'; try { const [y,m,d]=s.split('-'); return `${d}/${m}/${y}`; } catch(e){return s;} }
+  function badge(st) {
+    const m={Quitado:'background:#d1fae5;color:#065f46',Pendente:'background:#fef3c7;color:#92400e',Cancelado:'background:#fee2e2;color:#991b1b'};
+    return `<span style="${m[st]||'background:var(--sur2);color:var(--txt2)'};padding:2px 9px;border-radius:10px;font-size:10px;font-weight:700">${st}</span>`;
+  }
+
+  const totVal = rows.filter(r=>r.Status!=='Cancelado').reduce((s,r)=>s+(r.ValorVenda||0),0);
+  const totRec = rows.filter(r=>r.Status!=='Cancelado').reduce((s,r)=>s+(r.VlrRecebido||0),0);
+  const totPend = rows.filter(r=>r.Status==='Pendente').length;
+
+  let html = `
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px">
+    <div class="sc b"><div class="sc-lb">Vendas ativas</div><div class="sc-v">${rows.filter(r=>r.Status!=='Cancelado').length}</div><div class="sc-s">Registradas</div><div class="sc-i">💰</div></div>
+    <div class="sc b"><div class="sc-lb">Total vendido</div><div class="sc-v" style="font-size:16px">${fmtBR(totVal)}</div><div class="sc-s">Valor bruto</div><div class="sc-i">📊</div></div>
+    <div class="sc b"><div class="sc-lb">Recebido</div><div class="sc-v" style="font-size:16px;color:var(--acc)">${fmtBR(totRec)}</div><div class="sc-s">Liquidado</div><div class="sc-i">✅</div></div>
+    <div class="sc b"><div class="sc-lb">Pendentes</div><div class="sc-v">${totPend}</div><div class="sc-s">Aguardando</div><div class="sc-i">⏳</div></div>
+  </div>`;
+
+  if (!rows.length) {
+    html += `<div class="empty-state"><div class="empty-icon">💰</div>
+      <p>Nenhuma venda registrada.</p>
+      <p>Veículos com status <strong>"A venda"</strong> aparecem na seleção ao clicar em <strong>+ Nova Venda</strong>.</p></div>`;
+  } else {
+    html += `<div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Nº Venda</th><th>Veículo</th><th>Comprador</th><th>Data</th><th>Valor</th><th>Recebido</th><th>Condição</th><th>Status</th><th>Ações</th></tr></thead><tbody>`;
+    rows.forEach(r => {
+      const vlrRec = r.VlrRecebido||0;
+      const pct = r.ValorVenda>0 ? Math.min(100,Math.round(vlrRec/r.ValorVenda*100)) : 0;
+      const pctColor = pct>=100?'#065f46':pct>0?'#b45309':'#991b1b';
+      html += `<tr>
+        <td><strong style="color:var(--acc)">${r.NVenda||'—'}</strong></td>
+        <td><strong>${r.Placa||'—'}</strong><br><small style="color:var(--txt3)">${r.Marca||''} ${r.Modelo||''}</small></td>
+        <td>${r.CompradorNome||r.NomeCompradorCad||'<span style="color:var(--txt3)">—</span>'}</td>
+        <td>${fmtD(r.DataVenda)}</td>
+        <td><strong>${fmtBR(r.ValorVenda)}</strong></td>
+        <td><span style="color:${pctColor};font-weight:600">${fmtBR(vlrRec)}</span><br><small style="color:var(--txt3)">${pct}%</small></td>
+        <td>${r.CondicaoPagamento||'—'}</td>
+        <td>${badge(r.Status)}</td>
+        <td style="white-space:nowrap">
+          <button class="btn btn-s" onclick="vwDetalhe(${r.ID})" title="Ver detalhes">📋</button>
+          <a href="/api/vendas_frota/${r.ID}/pdf" target="_blank" class="btn btn-s" title="Contrato PDF">📄</a>
+          ${r.Status!=='Cancelado'&&r.Status!=='Quitado'?`<button class="btn btn-s" style="color:var(--danger)" onclick="vwCancelar(${r.ID})" title="Cancelar">🗑️</button>`:''}
+        </td>
+      </tr>`;
+    });
+    html += `</tbody></table></div>`;
+  }
+  document.getElementById('content').innerHTML = html;
+}
+
+// ── WIZARD ───────────────────────────────────────────────────────────────────
+function vwStart() {
+  _VW = { step:1 };
+  document.getElementById('tb-actions').innerHTML =
+    `<button class="btn btn-s" onclick="vwLista()">← Cancelar</button>`;
+  vwRender();
+}
+
+function vwRender() {
+  const steps = [
+    {n:1,label:'Veículo'},
+    {n:2,label:'Comprador'},
+    {n:3,label:'Condições da Venda'},
+    {n:4,label:'Confirmar'},
+  ];
+  const stepper = `<div style="display:flex;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:4px">` +
+    steps.map((s,i) => {
+      const done  = _VW.step > s.n;
+      const ativo = _VW.step === s.n;
+      return `<div style="display:flex;align-items:center;gap:0">` +
+        `<div style="display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:20px;` +
+        `background:${done?'rgba(0,217,148,.15)':ativo?'rgba(0,217,148,.1)':'var(--sur2)'};` +
+        `border:1px solid ${done?'rgba(0,217,148,.4)':ativo?'var(--acc)':'var(--bdr)'}">` +
+        `<span style="width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;` +
+        `font-size:11px;font-weight:700;background:${done||ativo?'var(--acc)':'var(--sur)'};` +
+        `color:${done||ativo?'#000':'var(--txt3)'}">` +
+        `${done?'✓':s.n}</span>` +
+        `<span style="font-size:12px;font-weight:${ativo?'700':'400'};color:${done?'var(--acc2)':ativo?'var(--acc)':'var(--txt3)'}">${s.label}</span>` +
+        `</div>` +
+        (i<steps.length-1?`<div style="width:24px;height:1px;background:var(--bdr);margin:0 2px"></div>`:'') +
+      `</div>`;
+    }).join('') + `</div>`;
+
+  document.getElementById('content').innerHTML =
+    `<div style="max-width:860px;margin:0 auto;padding:0 0 40px">` + stepper +
+    `<div id="vw-body"></div></div>`;
+
+  const el = document.getElementById('vw-body');
+  if (_VW.step===1) vwStep1(el);
+  if (_VW.step===2) vwStep2(el);
+  if (_VW.step===3) vwStep3(el);
+  if (_VW.step===4) vwStep4(el);
+}
+
+// ── PASSO 1 — VEÍCULO ────────────────────────────────────────────────────────
+function vwStep1(el) {
+  el.innerHTML = `
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">🚗 SELECIONAR VEÍCULO PARA VENDA</div>
+    <div class="fgp">
+      <label class="fl">Veículo com status "A venda" *</label>
+      <select class="fs" id="vw-veiculo" onchange="vwOnVeiculo(this)">
+        <option value="">— Selecione um veículo —</option>
+      </select>
+    </div>
+    <div id="vw-veiculo-info" style="display:none;background:rgba(0,217,148,.06);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:12px 14px;margin-top:6px"></div>
+  </div>
+  <div style="display:flex;justify-content:flex-end">
+    <button class="btn btn-p" style="padding:12px 36px;font-size:14px;font-weight:700" onclick="vwNext1()">
+      Próximo: Comprador →
+    </button>
+  </div>`;
+
+  // Carregar veículos A venda
+  fetch('/api/veiculos?status=A+venda').then(r=>r.json()).then(veics => {
+    const sel = document.getElementById('vw-veiculo');
+    if (!sel) return;
+    if (!veics.length) {
+      sel.innerHTML = '<option value="">Nenhum veículo com status "A venda"</option>';
+      sel.disabled = true;
+      sel.insertAdjacentHTML('afterend','<small style="color:#b45309;display:block;margin-top:4px">Altere o status do veículo em Gestão de Frota → Veículos.</small>');
+      return;
+    }
+    veics.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v.ID;
+      opt.textContent = `${v.Placa||'S/Placa'} — ${v.Marca||''} ${v.Modelo||''} ${v.AnoFab||''}/${v.AnoModelo||''}`;
+      opt.dataset.json = JSON.stringify(v);
+      sel.appendChild(opt);
+    });
+    // Restaurar seleção anterior
+    if (_VW.s1?.id_veiculo) {
+      sel.value = _VW.s1.id_veiculo;
+      vwOnVeiculo(sel);
+    }
+  });
+}
+
+function vwOnVeiculo(sel) {
+  const opt = sel.options[sel.selectedIndex];
+  const info = document.getElementById('vw-veiculo-info');
+  if (!sel.value || !opt.dataset.json) { info.style.display='none'; return; }
+  const v = JSON.parse(opt.dataset.json);
+  _VW._veicData = v;
+
+  // Buscar valor FIPE do catálogo pelo CodgoFIPE do veículo
+  const codFipe = v.CodgoFIPE || '';
+  fetch('/api/fipe_catalogo' + (codFipe ? `?q=${encodeURIComponent(codFipe)}` : ''))
+    .then(r=>r.json()).then(cat => {
+      // Pegar o registro mais recente para o código FIPE deste veículo
+      let fipeValor = '', fipeMes = '';
+      if (Array.isArray(cat) && cat.length) {
+        const match = cat.find(c => c.CodFipe === codFipe) || cat[0];
+        if (match) { fipeValor = match.ValorFIPE||''; fipeMes = match.MesReferencia||''; }
+      }
+      _VW._fipeValor = fipeValor;
+      _VW._fipeMes   = fipeMes;
+      const fipeHtml = codFipe && fipeValor
+        ? `<div style="border-top:0.5px solid rgba(0,217,148,.2);padding-top:10px;margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <span style="font-size:11px;color:var(--txt2)">Código FIPE: <strong style="font-family:monospace">${codFipe}</strong></span>
+            <span style="font-size:11px;font-weight:700;color:var(--txt2)">Valor FIPE ${fipeMes}:</span>
+            <span style="font-size:16px;font-weight:700;color:var(--acc2)">${fipeValor}</span>
+            <span style="font-size:10px;background:rgba(26,140,255,.12);color:var(--acc2);padding:2px 8px;border-radius:10px;font-weight:700">Referência do mês</span>
+          </div>`
+        : (codFipe ? `<div style="border-top:0.5px solid rgba(0,217,148,.2);padding-top:8px;margin-top:8px;font-size:11px;color:var(--txt3)">Código FIPE: <strong style="font-family:monospace">${codFipe}</strong> — valor não encontrado no catálogo local</div>` : '');
+
+      info.style.display = '';
+      info.innerHTML = `
+        <div style="display:flex;gap:20px;flex-wrap:wrap;margin-bottom:${fipeHtml?'8':'0'}px">
+          <span style="font-size:13px;color:var(--txt2)">Placa: <strong style="color:var(--acc);font-family:monospace">${v.Placa||'—'}</strong></span>
+          <span style="font-size:13px;color:var(--txt2)">Modelo: <strong>${v.Marca||''} ${v.Modelo||''}</strong></span>
+          <span style="font-size:13px;color:var(--txt2)">Ano: <strong>${v.AnoFab||'—'}/${v.AnoModelo||'—'}</strong></span>
+          <span style="font-size:13px;color:var(--txt2)">Cor: <strong>${v.Cor||'—'}</strong></span>
+          ${v.Chassis?`<span style="font-size:13px;color:var(--txt2)">Chassi: <strong style="font-family:monospace">${v.Chassis}</strong></span>`:''}
+        </div>${fipeHtml}`;
+    }).catch(() => {
+      _VW._fipeValor = ''; _VW._fipeMes = '';
+      info.style.display = '';
+      info.innerHTML = `<div style="display:flex;gap:20px;flex-wrap:wrap">
+        <span style="font-size:13px;color:var(--txt2)">Placa: <strong style="color:var(--acc);font-family:monospace">${v.Placa||'—'}</strong></span>
+        <span style="font-size:13px;color:var(--txt2)">Modelo: <strong>${v.Marca||''} ${v.Modelo||''}</strong></span>
+        <span style="font-size:13px;color:var(--txt2)">Ano: <strong>${v.AnoFab||'—'}/${v.AnoModelo||'—'}</strong></span>
+      </div>`;
+    });
+}
+
+function vwNext1() {
+  const sel = document.getElementById('vw-veiculo');
+  if (!sel?.value) return toast('Selecione o veículo para venda.','er');
+  const opt = sel.options[sel.selectedIndex];
+  const v = JSON.parse(opt.dataset.json||'{}');
+  _VW.s1 = { id_veiculo: sel.value, veiculo: v, fipeValor: _VW._fipeValor||'', fipeMes: _VW._fipeMes||'' };
+  _VW.step=2; vwRender();
+}
+
+// ── PASSO 2 — COMPRADOR ──────────────────────────────────────────────────────
+function vwStep2(el) {
+  const s2 = _VW.s2 || {};
+  el.innerHTML = `
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">👤 BUSCAR COMPRADOR NO CADASTRO</div>
+    <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:12px">
+      <div style="flex:1">
+        <label class="fl">Buscar por nome, CPF/CNPJ ou telefone</label>
+        <div style="position:relative">
+          <input class="fi" id="vw-busca-cli" placeholder="Digite para buscar…" autocomplete="off"
+            value="${s2._buscaText||''}"
+            style="padding-left:32px"
+            oninput="vwBuscarCliente(this.value)">
+          <span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--txt3)">🔍</span>
+        </div>
+      </div>
+    </div>
+    <div id="vw-cli-loading" style="display:none;font-size:12px;color:var(--txt3);padding:6px 0">
+      <div class="sp" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px"></div>Carregando clientes…
+    </div>
+    <div id="vw-cli-results" style="border:0.5px solid var(--bor);border-radius:8px;overflow:hidden;display:none"></div>
+    <div id="vw-cli-selecionado" style="display:none;margin-top:10px;background:rgba(0,217,148,.07);border:1px solid rgba(0,217,148,.25);border-radius:8px;padding:10px 14px">
+      <div style="font-size:10px;font-weight:700;color:var(--acc);letter-spacing:.5px;margin-bottom:6px">✅ COMPRADOR SELECIONADO</div>
+      <div id="vw-cli-sel-info"></div>
+      <button class="btn btn-s" style="margin-top:8px;font-size:11px;height:28px;padding:0 12px" onclick="vwLimparCliente()">✕ Alterar seleção</button>
+    </div>
+    <div style="margin-top:10px;font-size:12px;color:var(--txt3)">
+      Comprador não cadastrado? <span style="color:var(--acc2);cursor:pointer;font-weight:700" onclick="navigate('cadclientes')">Cadastrar em Clientes →</span>
+    </div>
+  </div>
+  <div style="display:flex;justify-content:space-between">
+    <button class="btn btn-s" style="padding:12px 28px;font-size:14px" onclick="_VW.step=1;vwRender()">← Voltar</button>
+    <button class="btn btn-p" style="padding:12px 36px;font-size:14px;font-weight:700" onclick="vwNext2()">
+      Próximo: Condições da Venda →
+    </button>
+  </div>`;
+
+  // Restaurar seleção anterior
+  if (s2.id_comprador && s2._cliSel) {
+    _VW._cliSel = s2._cliSel;
+    vwMostrarClienteSel(s2._cliSel);
+    const inp = document.getElementById('vw-busca-cli');
+    if (inp) inp.value = s2._buscaText || '';
+  }
+
+  // Carregar lista completa de clientes — mostrar loading enquanto aguarda
+  _VW._cliList = null;
+  const ldEl = document.getElementById('vw-cli-loading');
+  if (ldEl) ldEl.style.display = 'block';
+  fetch('/api/clientes')
+    .then(r => r.json())
+    .then(list => {
+      _VW._cliList = list;
+      if (ldEl) ldEl.style.display = 'none';
+      // Se já tinha texto no campo, re-executar a busca agora que a lista chegou
+      const inp = document.getElementById('vw-busca-cli');
+      const q = inp ? inp.value.trim() : '';
+      if (q) vwBuscarCliente(q);
+    })
+    .catch(() => { if (ldEl) ldEl.style.display = 'none'; });
+}
+
+let _vwBuscaTimer = null;
+function vwBuscarCliente(q) {
+  clearTimeout(_vwBuscaTimer);
+  const el = document.getElementById('vw-cli-results');
+  if (!el) return;
+  const qL = q.trim().toLowerCase();
+  if (!qL) { el.style.display = 'none'; return; }
+
+  // Se lista ainda não carregou, aguardar e tentar de novo em 300ms
+  if (!_VW._cliList) {
+    _vwBuscaTimer = setTimeout(() => vwBuscarCliente(q), 300);
+    return;
+  }
+
+  _vwBuscaTimer = setTimeout(() => {
+    const list = _VW._cliList;
+    const hits = list.filter(c => {
+      const razao   = (c.Razao    || '').toLowerCase();
+      const fantasia = (c.Fantasia || '').toLowerCase();
+      const cnpj    = (c.CNPJouCPF|| '').replace(/\D/g, '');
+      const tel     = (c.Telefone || '').replace(/\D/g, '');
+      const email   = (c.Email    || '').toLowerCase();
+      const qDigits = qL.replace(/\D/g, '');
+      return razao.includes(qL) ||
+             fantasia.includes(qL) ||
+             email.includes(qL) ||
+             (qDigits && cnpj.includes(qDigits)) ||
+             (qDigits && tel.includes(qDigits));
+    }).slice(0, 10);
+
+    if (!hits.length) {
+      el.style.display = '';
+      el.innerHTML = `<div style="padding:10px 14px;font-size:12px;color:var(--txt3)">Nenhum resultado para "<strong>${q}</strong>".<br><span style="font-size:11px">Tente buscar pela Razão Social completa, CNPJ ou e-mail.</span></div>`;
+      return;
+    }
+
+    // Armazenar hits no mapa global para seleção segura (evita JSON em onclick)
+    _VW._cliMap = {};
+    hits.forEach(c => { _VW._cliMap[c.ID] = c; });
+
+    el.style.display = '';
+    el.innerHTML =
+      `<div style="font-size:11px;font-weight:700;color:var(--txt3);padding:6px 12px;background:var(--sur2);border-bottom:0.5px solid var(--bor)">
+        Nome / Razão Social <span style="float:right">CPF / CNPJ</span>
+      </div>` +
+      hits.map(c => {
+        const nome = c.Razao || c.Fantasia || '—';
+        const loc  = [c.Cidade, c.Estado].filter(Boolean).join('/');
+        const extra = [loc, c.Email ? c.Email : '', c.Telefone ? c.Telefone : ''].filter(Boolean).join(' · ');
+        return `<div style="display:flex;align-items:center;padding:9px 12px;border-bottom:0.5px solid var(--bor);cursor:pointer;transition:background .12s"
+          onmouseover="this.style.background='var(--sur2)'"
+          onmouseout="this.style.background=''"
+          onclick="vwSelecionarCliente(${c.ID})">
+          <div style="flex:1">
+            <div style="font-size:13px;font-weight:700">${nome}</div>
+            <div style="font-size:11px;color:var(--txt3)">${extra}</div>
+          </div>
+          <span style="font-size:12px;font-family:monospace;color:var(--txt2);margin:0 12px;white-space:nowrap">${c.CNPJouCPF||'—'}</span>
+          <button class="btn btn-s" style="height:26px;padding:0 10px;font-size:11px;pointer-events:none;flex-shrink:0">Selecionar</button>
+        </div>`;
+      }).join('');
+  }, 150);
+}
+
+// Recebe ID — busca no mapa seguro, sem JSON em atributo HTML
+function vwSelecionarCliente(id) {
+  const c = (_VW._cliMap || {})[id];
+  if (!c) return;
+  _VW._cliSel = c;
+  const el = document.getElementById('vw-cli-results');
+  if (el) el.style.display = 'none';
+  const inp = document.getElementById('vw-busca-cli');
+  if (inp) inp.value = c.Razao || c.Fantasia || '';
+  vwMostrarClienteSel(c);
+}
+
+function vwMostrarClienteSel(c) {
+  if (!c) return;
+  const selDiv  = document.getElementById('vw-cli-selecionado');
+  const infoDiv = document.getElementById('vw-cli-sel-info');
+  if (!selDiv || !infoDiv) return;
+  selDiv.style.display = '';
+  infoDiv.innerHTML = `
+    <div style="font-size:14px;font-weight:700;margin-bottom:3px">${c.Razao || c.Fantasia || '—'}</div>
+    <div style="font-size:12px;color:var(--txt2)">CPF/CNPJ: <strong style="font-family:monospace">${c.CNPJouCPF || '—'}</strong></div>
+    ${c.Endereco ? `<div style="font-size:12px;color:var(--txt2)">${c.Endereco}${c.Cidade ? ' — ' + c.Cidade : ''}${c.Estado ? '/' + c.Estado : ''}</div>` : ''}
+    ${c.Email    ? `<div style="font-size:12px;color:var(--acc2)">${c.Email}</div>` : ''}
+    ${c.Telefone ? `<div style="font-size:12px;color:var(--txt2)">${c.Telefone}</div>` : ''}`;
+}
+
+function vwLimparCliente() {
+  _VW._cliSel = null;
+  const selDiv = document.getElementById('vw-cli-selecionado');
+  const el     = document.getElementById('vw-cli-results');
+  const inp    = document.getElementById('vw-busca-cli');
+  if (selDiv) selDiv.style.display = 'none';
+  if (el)     el.style.display     = 'none';
+  if (inp)    { inp.value = ''; inp.focus(); }
+}
+
+function vwNext2() {
+  if (!_VW._cliSel) return toast('Selecione o comprador no cadastro.', 'er');
+  const inp = document.getElementById('vw-busca-cli');
+  _VW.s2 = { id_comprador: _VW._cliSel.ID, _cliSel: _VW._cliSel, _buscaText: inp?.value || '' };
+  _VW.step = 3; vwRender();
+}
+
+
+function vwStep3(el) {
+  const s3 = _VW.s3 || {};
+  const vlrVenda = parseFloat(_VW.s1?.veiculo?.Valor || 0);
+  const fipeRef  = _VW.s1?.fipeValor
+    ? `Valor FIPE de referência (${_VW.s1.fipeMes||'mês atual'}): <strong style="color:var(--acc2)">${_VW.s1.fipeValor}</strong>`
+    : '';
+  const hoje = new Date().toISOString().slice(0,10);
+
+  el.innerHTML = `
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);letter-spacing:1px;margin-bottom:10px">📄 NOTA FISCAL E VALOR</div>
+    <div class="fg">
+      <div class="fgp ff">
+        <label class="fl" style="color:var(--acc);font-weight:700">Valor de Venda (R$) *</label>
+        <input class="fi" id="vw-valor" type="number" step="0.01" min="0"
+          value="${s3['vw-valor']||''}" placeholder="Informe o valor acordado"
+          style="font-size:15px;height:40px" oninput="vwAtualizarTotalVenda()">
+      </div>
+      <div class="fgp">
+        <label class="fl">Nº NF de Saída</label>
+        <input class="fi" id="vw-nf" value="${s3['vw-nf']||''}" placeholder="000123" style="font-family:monospace">
+      </div>
+      <div class="fgp">
+        <label class="fl">Data da Venda *</label>
+        <input class="fi" id="vw-data" type="date" value="${s3['vw-data']||hoje}">
+      </div>
+    </div>
+    ${fipeRef?`<div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.15);border-radius:8px;padding:7px 12px;font-size:11px;color:var(--txt2);margin-top:4px">${fipeRef}</div>`:''}
+  </div>
+
+  <div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+      <div style="font-size:11px;font-weight:700;color:var(--acc2);letter-spacing:1px">💳 CONDIÇÕES DE PAGAMENTO</div>
+      <div style="text-align:right">
+        <div style="font-size:10px;color:var(--txt3);margin-bottom:2px">Distribuído / Total</div>
+        <div>
+          <span style="font-size:16px;font-weight:700;color:var(--acc)" id="vw-total-conf">R$ 0,00</span>
+          <span style="font-size:13px;color:var(--txt3)"> / </span>
+          <span style="font-size:16px;font-weight:700;color:var(--acc2)" id="vw-total-venda">${s3['vw-valor']?'R$ '+parseFloat(s3['vw-valor']).toLocaleString('pt-BR',{minimumFractionDigits:2}):'R$ 0,00'}</span>
+        </div>
+        <div id="vw-restante-msg" style="font-size:11px;margin-top:2px;color:var(--txt3)"></div>
+      </div>
+    </div>
+    <div style="height:4px;border-radius:2px;background:var(--bdr);margin-bottom:14px;overflow:hidden">
+      <div id="vw-prog" style="height:100%;border-radius:2px;background:var(--acc);width:0%;transition:width .3s,background .3s"></div>
+    </div>
+
+    <div id="vw-blocos"></div>
+
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button class="btn btn-s" onclick="vwAddAvulsa()" style="border-style:dashed;font-size:12px">
+        + Parcela avulsa
+      </button>
+      <button class="btn btn-s" onclick="vwAddSerie()" style="border-style:dashed;border-color:rgba(26,140,255,.4);color:var(--acc2);font-size:12px">
+        + Série mensal
+      </button>
+    </div>
+  </div>
+
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="fgp" style="margin-bottom:0">
+        <label class="fl">Portador (banco/caixa)</label>
+        <select class="fs" id="vw-portador"><option value="">— Selecione —</option></select>
+      </div>
+      <div class="fgp" style="margin-bottom:0">
+        <label class="fl">Observações</label>
+        <input class="fi" id="vw-obs" value="${s3['vw-obs']||''}" placeholder="Ex.: chave reserva entregue">
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between">
+    <button class="btn btn-s" style="padding:12px 28px;font-size:14px" onclick="_VW.step=2;vwRender()">← Voltar</button>
+    <button class="btn btn-p" style="padding:12px 36px;font-size:14px;font-weight:700" onclick="vwNext3()">
+      Próximo: Confirmar →
+    </button>
+  </div>`;
+
+  // Portadores
+  fetch('/api/portadores').then(r=>r.json()).then(ports => {
+    const sel = document.getElementById('vw-portador');
+    if (!sel) return;
+    ports.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.ID;
+      opt.textContent = `${p.Portador}${p.Banco?' — '+p.Banco:''}`;
+      if (String(p.ID) === String(s3['vw-portador'])) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  });
+
+  // Restaurar blocos salvos ou adicionar defaults
+  if (s3.blocos && s3.blocos.length) {
+    s3.blocos.forEach(b => {
+      if (b.tipo === 'avulsa') vwAddAvulsa(b);
+      else                     vwAddSerie(b);
+    });
+  } else {
+    vwAddSerie();   // começar com 1 série
+  }
+  vwRecalcular();
+}
+
+// ── Recalcular totais ─────────────────────────────────────────────────────────
+function vwAtualizarTotalVenda() {
+  const vlr = parseFloat(document.getElementById('vw-valor')?.value || 0);
+  const el  = document.getElementById('vw-total-venda');
+  if (el) el.textContent = 'R$ ' + vlr.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  vwRecalcular();
+}
+
+function vwRecalcular() {
+  const vlrVenda = parseFloat(document.getElementById('vw-valor')?.value || 0);
+  let totalConf  = 0;
+
+  document.querySelectorAll('.vw-bloco').forEach(b => {
+    const tipo = b.dataset.tipo;
+    if (tipo === 'avulsa') {
+      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+      const dt  = b.querySelector('.vw-b-dt')?.value || '';
+      totalConf += vlr;
+      const prev = b.querySelector('.vw-b-prev');
+      if (prev) prev.innerHTML = vlr > 0
+        ? `→ 1 parcela de <strong>${vwFmt(vlr)}</strong>${dt?' em '+vwFmtD(dt):''}`
+        : '<span style="color:#b45309">Informe o valor e a data.</span>';
+    } else {
+      const n   = parseInt(b.querySelector('.vw-b-n')?.value || 0);
+      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+      const dt  = b.querySelector('.vw-b-dt')?.value || '';
+      const sub = n * vlr;
+      totalConf += sub;
+      const prev = b.querySelector('.vw-b-prev');
+      if (prev) prev.innerHTML = (n > 0 && vlr > 0)
+        ? `→ <strong>${n}</strong> parcela${n>1?'s':''} de <strong>${vwFmt(vlr)}</strong> mensais${dt?' a partir de '+vwFmtD(dt):''} = <strong style="color:var(--acc2)">${vwFmt(sub)}</strong>`
+        : '<span style="color:#b45309">Preencha quantidade, valor e data.</span>';
+    }
+  });
+
+  const el   = document.getElementById('vw-total-conf');
+  const msg  = document.getElementById('vw-restante-msg');
+  const prog = document.getElementById('vw-prog');
+  if (el) el.textContent = vwFmt(totalConf);
+
+  const diff = vlrVenda - totalConf;
+  const pct  = vlrVenda > 0 ? Math.min(100, Math.round(totalConf/vlrVenda*100)) : 0;
+  if (prog) { prog.style.width = pct+'%'; prog.style.background = Math.abs(diff)<0.05?'var(--acc)':diff>0?'#f59e0b':'#e53935'; }
+  if (msg) {
+    if (Math.abs(diff) < 0.05) msg.innerHTML = '<span style="color:#065f46;font-weight:700">✓ Totalmente distribuído</span>';
+    else if (diff > 0)          msg.innerHTML = `<span style="color:#b45309">Falta: <strong>${vwFmt(diff)}</strong></span>`;
+    else                        msg.innerHTML = `<span style="color:#991b1b">Excesso: <strong>${vwFmt(Math.abs(diff))}</strong></span>`;
+  }
+}
+
+function vwFmt(v) { return 'R$ '+parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function vwFmtD(s) { try { const [y,m,d]=s.split('-'); return `${d}/${m}/${y}`; } catch(e) { return s; } }
+
+// ── Adicionar bloco avulsa ────────────────────────────────────────────────────
+function vwAddAvulsa(dados) {
+  const container = document.getElementById('vw-blocos');
+  if (!container) return;
+  const div = document.createElement('div');
+  div.className = 'vw-bloco';
+  div.dataset.tipo = 'avulsa';
+  div.style.cssText = 'background:var(--bg);border:0.5px solid var(--bdr);border-radius:8px;padding:10px 12px;margin-bottom:8px';
+  div.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:#fef3c7;color:#92400e;flex-shrink:0">Parcela avulsa</span>
+      <input style="flex:1;border:none;background:none;font-size:12px;color:var(--txt2);outline:none" placeholder="Descrição (ex: 1ª entrada)"
+        value="${dados?.descricao||''}">
+      <button onclick="this.closest('.vw-bloco').remove();vwRecalcular()"
+        style="background:none;border:none;color:#e53935;cursor:pointer;font-size:16px;padding:0 4px;line-height:1">✕</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div>
+        <label class="fl">Valor (R$) *</label>
+        <input class="fi vw-b-vlr" type="number" step="0.01" min="0"
+          value="${dados?.valor||''}" placeholder="0,00"
+          style="font-weight:700;font-size:14px" oninput="vwRecalcular()">
+      </div>
+      <div>
+        <label class="fl">Data do vencimento *</label>
+        <input class="fi vw-b-dt" type="date" value="${dados?.data_venc||''}" oninput="vwRecalcular()">
+      </div>
+    </div>
+    <div class="vw-b-prev" style="font-size:11px;color:var(--txt2);margin-top:6px;padding:5px 8px;background:var(--sur2);border-radius:5px">
+      → Preencha o valor e a data.
+    </div>`;
+  container.appendChild(div);
+  vwRecalcular();
+}
+
+// ── Adicionar bloco série mensal ──────────────────────────────────────────────
+function vwAddSerie(dados) {
+  const container = document.getElementById('vw-blocos');
+  if (!container) return;
+  const div = document.createElement('div');
+  div.className = 'vw-bloco';
+  div.dataset.tipo = 'serie';
+  div.style.cssText = 'background:var(--bg);border:0.5px solid var(--bdr);border-radius:8px;padding:10px 12px;margin-bottom:8px';
+  div.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:#e6f1fb;color:#185fa5;flex-shrink:0">Série mensal</span>
+      <input style="flex:1;border:none;background:none;font-size:12px;color:var(--txt2);outline:none" placeholder="Descrição (ex: saldo em 24x)"
+        value="${dados?.descricao||''}">
+      <button onclick="this.closest('.vw-bloco').remove();vwRecalcular()"
+        style="background:none;border:none;color:#e53935;cursor:pointer;font-size:16px;padding:0 4px;line-height:1">✕</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+      <div>
+        <label class="fl" style="color:var(--acc2);font-weight:700">Nº de parcelas *</label>
+        <input class="fi vw-b-n" type="number" min="1" max="360"
+          value="${dados?.n||''}" placeholder="Ex: 24"
+          style="font-size:15px;height:40px;font-weight:700;color:var(--acc2);border-color:rgba(26,140,255,.4)"
+          oninput="vwRecalcular()">
+      </div>
+      <div>
+        <label class="fl" style="color:var(--acc);font-weight:700">Valor por parcela (R$) *</label>
+        <input class="fi vw-b-vlr" type="number" step="0.01" min="0"
+          value="${dados?.valor||''}" placeholder="0,00"
+          style="font-size:15px;height:40px;font-weight:700;color:var(--acc);border-color:rgba(0,217,148,.4)"
+          oninput="vwRecalcular()">
+      </div>
+      <div>
+        <label class="fl">1ª parcela em *</label>
+        <input class="fi vw-b-dt" type="date" value="${dados?.data_venc||''}" style="height:40px" oninput="vwRecalcular()">
+      </div>
+    </div>
+    <div class="vw-b-prev" style="font-size:11px;color:var(--txt2);margin-top:6px;padding:5px 8px;background:var(--sur2);border-radius:5px">
+      → Preencha quantidade, valor e data de início.
+    </div>`;
+  container.appendChild(div);
+  vwRecalcular();
+}
+
+// ── Coletar blocos e validar ──────────────────────────────────────────────────
+function vwColetarParcelas() {
+  const parcelas = [];
+  let num = 1;
+  let ok  = true;
+
+  document.querySelectorAll('.vw-bloco').forEach(b => {
+    const tipo  = b.dataset.tipo;
+    const desc  = b.querySelector('input[placeholder]')?.value?.trim() || '';
+    if (tipo === 'avulsa') {
+      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+      const dt  = b.querySelector('.vw-b-dt')?.value || '';
+      if (!vlr || !dt) { ok = false; return; }
+      parcelas.push({ tipo:'avulsa', descricao: desc, valor: vlr, data_venc: dt, numero: num++ });
+    } else {
+      const n   = parseInt(b.querySelector('.vw-b-n')?.value || 0);
+      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+      const dt  = b.querySelector('.vw-b-dt')?.value || '';
+      if (!n || !vlr || !dt) { ok = false; return; }
+      // Expandir série em parcelas individuais com datas mensais
+      try {
+        let [y, m, d] = dt.split('-').map(Number);
+        for (let i = 0; i < n; i++) {
+          let mo = m + i, yr = y + Math.floor((mo-1)/12);
+          mo = ((mo-1)%12)+1;
+          const dMax = new Date(yr, mo, 0).getDate();
+          const day  = Math.min(d, dMax);
+          const dStr = `${yr}-${String(mo).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+          const pDesc = desc
+            ? `${desc} (${i+1}/${n})`
+            : `Parcela ${num}/${parcelas.length + n}`;
+          parcelas.push({ tipo:'serie', descricao: pDesc, valor: vlr, data_venc: dStr, numero: num++ });
+        }
+      } catch(e) { ok = false; }
+    }
+  });
+
+  // Renumerar corretamente o total
+  const total = parcelas.length;
+  parcelas.forEach((p, i) => { p.numero = i+1; p.total = total; });
+
+  return { parcelas, ok };
+}
+
+function vwNext3() {
+  const valor = parseFloat(document.getElementById('vw-valor')?.value || 0);
+  const data  = document.getElementById('vw-data')?.value || '';
+  if (!valor || valor <= 0) return toast('Informe o valor de venda.', 'er');
+  if (!data)                return toast('Informe a data da venda.', 'er');
+
+  const { parcelas, ok } = vwColetarParcelas();
+  if (!ok || parcelas.length === 0)
+    return toast('Preencha todos os campos dos blocos de pagamento (valor, data e quantidade).', 'er');
+
+  const totalConf = parcelas.reduce((s, p) => s + p.valor, 0);
+  const diff      = Math.abs(valor - totalConf);
+  if (diff > 0.10)
+    return toast(`O total das parcelas (${vwFmt(totalConf)}) não fecha com o valor de venda (${vwFmt(valor)}). Verifique os blocos.`, 'er');
+
+  // Salvar blocos brutos (para restaurar ao voltar)
+  const blocos = [];
+  document.querySelectorAll('.vw-bloco').forEach(b => {
+    const tipo = b.dataset.tipo;
+    const desc = b.querySelector('input[placeholder]')?.value?.trim() || '';
+    if (tipo === 'avulsa') {
+      blocos.push({ tipo, descricao: desc,
+        valor:    parseFloat(b.querySelector('.vw-b-vlr')?.value||0),
+        data_venc: b.querySelector('.vw-b-dt')?.value||'' });
+    } else {
+      blocos.push({ tipo, descricao: desc,
+        n:        parseInt(b.querySelector('.vw-b-n')?.value||0),
+        valor:    parseFloat(b.querySelector('.vw-b-vlr')?.value||0),
+        data_venc: b.querySelector('.vw-b-dt')?.value||'' });
+    }
+  });
+
+  _VW.s3 = {
+    'vw-valor':    String(valor),
+    'vw-nf':       document.getElementById('vw-nf')?.value||'',
+    'vw-data':     data,
+    'vw-portador': document.getElementById('vw-portador')?.value||'',
+    'vw-obs':      document.getElementById('vw-obs')?.value||'',
+    blocos,
+    parcelas,
+  };
+  _VW.step = 4; vwRender();
+}
+
+// ── PASSO 4 — CONFIRMAR ───────────────────────────────────────────────────────
+function vwStep4(el) {
+  const s1=_VW.s1||{}, s2=_VW.s2||{}, s3=_VW.s3||{};
+  const v=s1.veiculo||{}, cli=s2._cliSel||{};
+  const parcelas = s3.parcelas || [];
+  const fmt2 = x => parseFloat(x||0)>0 ? vwFmt(x) : '—';
+
+  // Resumo dos blocos
+  const avulsas = s3.blocos?.filter(b=>b.tipo==='avulsa') || [];
+  const series  = s3.blocos?.filter(b=>b.tipo==='serie')  || [];
+  let condLabel = [];
+  avulsas.forEach(b => condLabel.push(`${b.descricao||'Parcela avulsa'}: ${vwFmt(b.valor)}`));
+  series.forEach(b  => condLabel.push(`${b.descricao||'Série'}: ${b.n}x de ${vwFmt(b.valor)}`));
+
+  el.innerHTML = `
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px">
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:10px;color:var(--txt3);font-weight:700;letter-spacing:.5px;margin-bottom:8px">VEÍCULO</div>
+      <div style="font-size:16px;font-weight:700;color:var(--acc);font-family:monospace;margin-bottom:3px">${v.Placa||'S/Placa'}</div>
+      <div style="font-size:13px;font-weight:700;margin-bottom:3px">${v.Marca||''} ${v.Modelo||''}</div>
+      <div style="font-size:12px;color:var(--txt2)">${v.AnoFab||'—'}/${v.AnoModelo||'—'} · ${v.Cor||'—'}</div>
+      ${v.Chassis?`<div style="font-size:11px;color:var(--txt3);margin-top:3px">Chassi: <span style="font-family:monospace">${v.Chassis}</span></div>`:''}
+      <div style="font-size:11px;color:var(--txt3)">NF Saída: ${s3['vw-nf']||'—'}</div>
+      ${s1.fipeValor?`<div style="font-size:11px;color:var(--acc2);margin-top:4px">FIPE ${s1.fipeMes||''}: ${s1.fipeValor}</div>`:''}
+    </div>
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:10px;color:var(--txt3);font-weight:700;letter-spacing:.5px;margin-bottom:8px">COMPRADOR</div>
+      <div style="font-size:15px;font-weight:700;margin-bottom:3px">${cli.Razao||cli.Fantasia||'—'}</div>
+      <div style="font-size:12px;color:var(--txt2);font-family:monospace">${cli.CNPJouCPF||'—'}</div>
+      ${cli.Cidade?`<div style="font-size:12px;color:var(--txt2);margin-top:3px">${cli.Cidade}${cli.Estado?'/'+cli.Estado:''}</div>`:''}
+      ${cli.Email?`<div style="font-size:12px;color:var(--acc2);margin-top:2px">${cli.Email}</div>`:''}
+    </div>
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px">
+      <div style="font-size:10px;color:var(--txt3);font-weight:700;letter-spacing:.5px;margin-bottom:8px">FINANCEIRO</div>
+      <div style="font-size:20px;font-weight:700;color:var(--acc);margin-bottom:6px">${fmt2(s3['vw-valor'])}</div>
+      <div style="font-size:12px;color:var(--txt2);margin-bottom:3px">${parcelas.length} parcela${parcelas.length!==1?'s':''} no total</div>
+      ${condLabel.map(l=>`<div style="font-size:11px;color:var(--txt3)">${l}</div>`).join('')}
+    </div>
+  </div>
+
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 14px;margin-bottom:14px">
+    <div style="font-size:10px;color:var(--txt3);font-weight:700;letter-spacing:.5px;margin-bottom:8px">PARCELAS GERADAS (${parcelas.length})</div>
+    <div style="max-height:220px;overflow-y:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead>
+          <tr style="background:var(--sur2)">
+            <th style="padding:5px 8px;text-align:left;font-weight:500;color:var(--txt3);font-size:10px">Nº</th>
+            <th style="padding:5px 8px;text-align:left;font-weight:500;color:var(--txt3);font-size:10px">Descrição</th>
+            <th style="padding:5px 8px;text-align:center;font-weight:500;color:var(--txt3);font-size:10px">Vencimento</th>
+            <th style="padding:5px 8px;text-align:right;font-weight:500;color:var(--txt3);font-size:10px">Valor</th>
+            <th style="padding:5px 8px;text-align:center;font-weight:500;color:var(--txt3);font-size:10px">Tipo</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${parcelas.map((p,i)=>`
+          <tr style="border-top:0.5px solid var(--bdr)${i%2?' background:var(--sur2)':''}">
+            <td style="padding:5px 8px;color:var(--txt3)">${p.numero}</td>
+            <td style="padding:5px 8px">${p.descricao}</td>
+            <td style="padding:5px 8px;text-align:center;font-family:monospace">${vwFmtD(p.data_venc)}</td>
+            <td style="padding:5px 8px;text-align:right;font-weight:700">${vwFmt(p.valor)}</td>
+            <td style="padding:5px 8px;text-align:center">
+              <span style="font-size:10px;padding:1px 7px;border-radius:8px;${p.tipo==='avulsa'?'background:#fef3c7;color:#92400e':'background:#e6f1fb;color:#185fa5'}">${p.tipo==='avulsa'?'Avulsa':'Série'}</span>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.15);border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:12px;color:var(--txt2)">
+    🔄 O sistema irá gerar: <strong>${parcelas.length} parcelas</strong> em Contas a Receber, lançamento no Livro Razão (D Contas a Receber / C Imobilizado) e atualização do veículo para <strong>Inativo</strong>.
+  </div>
+
+  <div id="vw-saving-msg" style="display:none;text-align:center;padding:16px;color:var(--acc);font-weight:600">⟳ Registrando venda…</div>
+
+  <div style="display:flex;justify-content:space-between">
+    <button class="btn btn-s" style="padding:12px 28px;font-size:14px" onclick="_VW.step=3;vwRender()">← Voltar</button>
+    <button class="btn btn-p" id="vw-btn-salvar" style="padding:14px 48px;font-size:16px;font-weight:700" onclick="vwSalvar()">
+      💾 Registrar Venda
+    </button>
+  </div>`;
+}
+
+async function vwSalvar() {
+  const s1=_VW.s1||{}, s2=_VW.s2||{}, s3=_VW.s3||{};
+  const btn = document.getElementById('vw-btn-salvar');
+  const msg = document.getElementById('vw-saving-msg');
+  if (btn) { btn.disabled=true; btn.textContent='Salvando…'; }
+  if (msg) msg.style.display='';
+
+  const body = {
+    ID_Veiculo:        parseInt(s1.id_veiculo),
+    ID_Comprador:      s2.id_comprador || null,
+    CompradorNome:     s2._cliSel?.Razao || s2._cliSel?.Fantasia || '',
+    CompradorCPFCNPJ:  s2._cliSel?.CNPJouCPF || '',
+    CompradorEndereco: s2._cliSel?.Endereco || '',
+    CompradorCidade:   s2._cliSel?.Cidade || '',
+    CompradorEstado:   s2._cliSel?.Estado || '',
+    DataVenda:         s3['vw-data'],
+    ValorVenda:        parseFloat(s3['vw-valor']||0),
+    NFSaida:           s3['vw-nf'] || '',
+    CondicaoPagamento: 'Personalizado',
+    NumeroParcelas:    (s3.parcelas||[]).length,
+    DataPrimeiraParcela: s3.parcelas?.[0]?.data_venc || s3['vw-data'],
+    IdPortador:        parseInt(s3['vw-portador'])||null,
+    Observacao:        s3['vw-obs']||'',
+    Parcelas:          s3.parcelas || [],
+  };
+
+  try {
+    const res  = await fetch('/api/vendas_frota', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast('Erro: '+(data.error||'Falha ao salvar'), 'er');
+      if (btn) { btn.disabled=false; btn.textContent='💾 Registrar Venda'; }
+      if (msg) msg.style.display='none';
+      return;
+    }
+    toast(`Venda ${data.NVenda} registrada com sucesso!`, 'ok');
+    await vwLista();
+    setTimeout(() => vwDetalhe(data.id), 400);
+  } catch(e) {
+    toast('Erro de conexão: '+e.message, 'er');
+    if (btn) { btn.disabled=false; btn.textContent='💾 Registrar Venda'; }
+    if (msg) msg.style.display='none';
+  }
+}
+
+
+// ── DETALHE / RECEBIMENTO ─────────────────────────────────────────────────────
+async function vwDetalhe(id) {
+  const vf = await fetch(`/api/vendas_frota/${id}`).then(r=>r.json()).catch(()=>null);
+  if (!vf||vf.error) { toast('Erro ao carregar venda.','er'); return; }
+
+  function fmtBR(v) { return 'R$ '+parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function fmtD(s)  { if(!s) return '—'; try { const [y,m,d]=s.split('-'); return `${d}/${m}/${y}`; } catch(e){return s;} }
+  const statusStyle={Quitado:'background:#d1fae5;color:#065f46',Pendente:'background:#fef3c7;color:#92400e',Cancelado:'background:#fee2e2;color:#991b1b'};
+
+  const parcsHtml = (vf.parcelas||[]).map(p=>`
+    <tr>
+      <td style="text-align:center">${p.Parcela}/${p.TotalParcelas}</td>
+      <td>${fmtD(p.Vencimento)}</td>
+      <td style="text-align:right;font-weight:700">${fmtBR(p.Valor)}</td>
+      <td style="text-align:right;color:#065f46">${fmtBR(p.VlrRecebido)}</td>
+      <td style="text-align:center">
+        <span style="${statusStyle[p.Status]||''};padding:2px 9px;border-radius:10px;font-size:10px;font-weight:700">${p.Status}</span>
+      </td>
+      <td style="text-align:center">
+        ${p.Status!=='Recebido'
+          ?`<button class="btn btn-s" style="font-size:11px;height:26px;padding:0 10px" onclick="vwReceberParcela(${id},${p.ID},${p.Valor})">✅ Receber</button>`
+          :'<span style="font-size:11px;color:var(--txt3)">Recebido</span>'}
+      </td>
+    </tr>`).join('');
+
+  const modal = document.createElement('div');
+  modal.id = 'vw-modal-detalhe';
+  modal.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px';
+  modal.innerHTML = `
+  <div style="background:var(--bg);border-radius:12px;width:100%;max-width:820px;max-height:92vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <div style="padding:16px 24px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg);z-index:1">
+      <div style="display:flex;align-items:center;gap:10px">
+        <h2 style="margin:0;font-size:17px">📋 Venda ${vf.NVenda}</h2>
+        <span style="${statusStyle[vf.Status]||''};padding:2px 10px;border-radius:10px;font-size:11px;font-weight:700">${vf.Status}</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <a href="/api/vendas_frota/${id}/pdf" target="_blank" class="btn btn-s" style="font-size:12px">📄 Contrato PDF</a>
+        <button onclick="document.getElementById('vw-modal-detalhe').remove()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--txt3);line-height:1">✕</button>
+      </div>
+    </div>
+    <div style="padding:20px 24px">
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
+        <div class="sc b"><div class="sc-lb">Valor da venda</div><div class="sc-v" style="font-size:18px">${fmtBR(vf.ValorVenda)}</div><div class="sc-s">${vf.CondicaoPagamento}</div></div>
+        <div class="sc b"><div class="sc-lb">Recebido</div><div class="sc-v" style="font-size:18px;color:var(--acc)">${fmtBR(vf.VlrRecebido||0)}</div><div class="sc-s">${(vf.parcelas||[]).filter(p=>p.Status==='Recebido').length}/${vf.NumeroParcelas||1} parcela(s)</div></div>
+        <div class="sc b"><div class="sc-lb">Pendente</div><div class="sc-v" style="font-size:18px;color:#b45309">${fmtBR((vf.ValorVenda||0)-(vf.VlrRecebido||0))}</div><div class="sc-s">A receber</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+        <div style="background:var(--sur2);border-radius:8px;padding:12px 14px">
+          <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Veículo</div>
+          <div style="font-size:16px;font-weight:700;color:var(--acc);font-family:monospace">${vf.Placa}</div>
+          <div style="font-size:13px;font-weight:700;margin-top:2px">${vf.Marca||''} ${vf.Modelo||''} — ${vf.AnoFab||''}/${vf.AnoModelo||''}</div>
+          <div style="font-size:12px;color:var(--txt3);margin-top:2px">${vf.TipoVeiculo||''} · Chassi: ${vf.Chassis||'—'}</div>
+          <div style="font-size:12px;color:var(--txt3)">NF Saída: ${vf.NFSaida||'—'} · Data: ${fmtD(vf.DataVenda)}</div>
+          ${vf.Observacao?`<div style="font-size:12px;color:var(--txt3);margin-top:4px;font-style:italic">${vf.Observacao}</div>`:''}
+        </div>
+        <div style="background:var(--sur2);border-radius:8px;padding:12px 14px">
+          <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Comprador</div>
+          <div style="font-size:15px;font-weight:700;margin-bottom:3px">${vf.CompradorNome||'—'}</div>
+          <div style="font-size:12px;color:var(--txt3)">CPF/CNPJ: ${vf.CompradorCPFCNPJ||'—'}</div>
+          ${vf.CompradorEndereco?`<div style="font-size:12px;color:var(--txt3)">${vf.CompradorEndereco}${vf.CompradorCidade?' — '+vf.CompradorCidade:''}${vf.CompradorEstado?'/'+vf.CompradorEstado:''}</div>`:''}
+          ${vf.EmailComprador?`<div style="font-size:12px;color:var(--acc2);margin-top:2px">${vf.EmailComprador}</div>`:''}
+          ${vf.TelComprador?`<div style="font-size:12px;color:var(--txt3)">${vf.TelComprador}</div>`:''}
+        </div>
+      </div>
+      <div style="font-size:11px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Parcelas / Recebimentos</div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido</th><th>Status</th><th>Ação</th></tr></thead>
+          <tbody>${parcsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>`;
+  document.getElementById('vw-modal-detalhe')?.remove();
+  document.body.appendChild(modal);
+  modal.addEventListener('click', e => { if(e.target===modal) modal.remove(); });
+}
+
+async function vwReceberParcela(idVenda, idParcela, valor) {
+  const ports = await fetch('/api/portadores').then(r=>r.json()).catch(()=>[]);
+  const portOpts = '<option value="">— Portador —</option>'+ports.map(p=>`<option value="${p.ID}">${p.Portador}${p.Banco?' — '+p.Banco:''}</option>`).join('');
+  const hoje = new Date().toISOString().slice(0,10);
+
+  const dlg = document.createElement('div');
+  dlg.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1100;display:flex;align-items:center;justify-content:center';
+  dlg.innerHTML=`
+  <div style="background:var(--bg);border-radius:10px;padding:24px;width:380px;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <h3 style="margin:0 0 4px;font-size:16px">✅ Registrar Recebimento</h3>
+    <div style="font-size:13px;color:var(--txt2);margin-bottom:16px">Valor: <strong>R$ ${parseFloat(valor).toLocaleString('pt-BR',{minimumFractionDigits:2})}</strong></div>
+    <div class="fgp" style="margin-bottom:10px"><label class="fl">Data do recebimento</label><input class="fi" type="date" id="dr-data" value="${hoje}"></div>
+    <div class="fgp" style="margin-bottom:10px"><label class="fl">Portador (banco/caixa)</label><select class="fi" id="dr-port">${portOpts}</select></div>
+    <div class="fgp" style="margin-bottom:16px"><label class="fl">Observação</label><input class="fi" id="dr-obs" placeholder="Opcional"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-s" onclick="this.closest('[style*=fixed]').remove()">Cancelar</button>
+      <button class="btn btn-p" id="dr-btn" onclick="vwConfirmarRec(${idVenda},${idParcela},this)">Confirmar</button>
+    </div>
+  </div>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('click', e => { if(e.target===dlg) dlg.remove(); });
+}
+
+async function vwConfirmarRec(idVenda, idParcela, btn) {
+  btn.disabled=true; btn.textContent='Salvando…';
+  const body = {
+    id_parcela: idParcela,
+    data_recebimento: document.getElementById('dr-data').value,
+    id_portador: parseInt(document.getElementById('dr-port').value)||null,
+    observacao: document.getElementById('dr-obs').value,
+  };
+  const res = await fetch(`/api/vendas_frota/${idVenda}/receber_parcela`,{
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  });
+  const d = await res.json();
+  if (!res.ok) { toast('Erro: '+(d.error||'Falha'),'er'); btn.disabled=false; btn.textContent='Confirmar'; return; }
+  btn.closest('[style*="position:fixed"]')?.remove();
+  document.getElementById('vw-modal-detalhe')?.remove();
+  await vwLista();
+  setTimeout(()=>vwDetalhe(idVenda), 300);
+}
+
+async function vwCancelar(id) {
+  if (!confirm('Cancelar esta venda?\nO veículo voltará ao status "A venda" e os lançamentos serão revertidos.')) return;
+  const res = await fetch(`/api/vendas_frota/${id}`,{method:'DELETE'});
+  const d = await res.json();
+  if (!res.ok) { toast('Erro: '+(d.error||'Falha'),'er'); return; }
+  toast('Venda cancelada.','ok');
+  await vwLista();
+}
+</script>

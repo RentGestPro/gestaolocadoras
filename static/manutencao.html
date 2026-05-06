@@ -1,0 +1,3007 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RentGest Pro — Manutenção de Frota</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--acc:#00d994;--acc2:#1a8cff;--danger:#e53935;--warn:#f59e0b;
+  --bg:#fff;--bg2:#f8f8f8;--bg3:#f1f0e8;
+  --txt:#1a1a1a;--txt2:#555;--txt3:#888;
+  --bdr:rgba(0,0,0,.1);--bdr2:rgba(0,0,0,.18);--sur:#fff;--sur2:#f8f8f8;
+  --acc2txt:#0c447c;--warn-bg:#fef3c7;--warn-txt:#92400e;
+  --danger-bg:#fee2e2;--danger-txt:#991b1b;
+  --ok-bg:#d1fae5;--ok-txt:#065f46;
+  --info-bg:#e6f1fb;--info-txt:#185fa5}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#1a1a1a;--bg2:#222;--bg3:#161616;--sur:#1a1a1a;--sur2:#222;
+  --txt:#e8e8e0;--txt2:#9a9890;--txt3:#666;--bdr:rgba(255,255,255,.1);--bdr2:rgba(255,255,255,.18);
+  --warn-bg:#3d2e09;--warn-txt:#fbbf24;
+  --danger-bg:#3d1515;--danger-txt:#f87171;
+  --ok-bg:#0a2e1e;--ok-txt:#34d399;
+  --info-bg:#0a1e3d;--info-txt:#60a5fa}}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:var(--txt);font-size:13px;background:var(--bg3);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.shell{display:flex;flex:1;overflow:hidden}
+.sb{width:210px;flex-shrink:0;background:#0d1117;display:flex;flex-direction:column;overflow-y:auto}
+.sb-logo{padding:16px 14px 12px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:10px}
+.sb-logo-text{font-size:13px;font-weight:600;color:#fff;line-height:1.2}
+.sb-logo-sub{font-size:10px;color:rgba(255,255,255,.35);margin-top:2px}
+.sb-mark{width:28px;height:28px;border-radius:7px;background:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#000;flex-shrink:0}
+.sb-section{font-size:9px;font-weight:700;color:rgba(255,255,255,.28);letter-spacing:1.2px;padding:14px 14px 4px;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer;font-size:12px;color:rgba(255,255,255,.52);transition:all .12s;border-left:2px solid transparent;user-select:none}
+.nav-item:hover{background:rgba(255,255,255,.06);color:rgba(255,255,255,.85)}
+.nav-item.on{background:rgba(0,217,148,.1);color:var(--acc);border-left-color:var(--acc)}
+.nav-icon{width:16px;text-align:center;flex-shrink:0;font-size:13px}
+.nb{margin-left:auto;background:var(--danger);color:#fff;font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;min-width:16px;text-align:center}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.topbar{background:var(--bg);border-bottom:0.5px solid var(--bdr);padding:0 18px;display:flex;align-items:center;justify-content:space-between;height:52px;flex-shrink:0}
+.topbar-title{font-size:15px;font-weight:600}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.content{flex:1;padding:16px 18px;overflow-y:auto;background:var(--bg3)}
+.btn-p{background:var(--acc);color:#000;border:none;border-radius:7px;padding:7px 16px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity .15s}
+.btn-p:hover{opacity:.88}
+.btn-s{background:var(--bg);color:var(--txt);border:0.5px solid var(--bdr2);border-radius:7px;padding:7px 14px;font-size:12px;cursor:pointer;white-space:nowrap;transition:background .12s}
+.btn-s:hover{background:var(--bg2)}
+.btn-danger{background:var(--danger);color:#fff;border:none;border-radius:7px;padding:7px 14px;font-size:12px;cursor:pointer}
+.btn-sm{padding:4px 10px;font-size:11px}
+.card{background:var(--bg);border:0.5px solid var(--bdr);border-radius:10px;padding:14px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ff{grid-column:1/-1}
+.metric{background:var(--bg2);border-radius:8px;padding:10px 14px}
+.metric-label{font-size:10px;color:var(--txt3);font-weight:600;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+.metric-val{font-size:22px;font-weight:600;line-height:1}
+.metric-sub{font-size:10px;color:var(--txt3);margin-top:3px}
+.sec-title{font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.tbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.tbl th{padding:7px 8px;text-align:left;font-size:10px;font-weight:700;color:var(--txt3);border-bottom:0.5px solid var(--bdr);text-transform:uppercase;letter-spacing:.3px}
+.tbl td{padding:8px 8px;border-bottom:0.5px solid var(--bdr);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tr:hover td{background:var(--bg2)}
+.badge{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.badge-ok{background:var(--ok-bg);color:var(--ok-txt)}
+.badge-warn{background:var(--warn-bg);color:var(--warn-txt)}
+.badge-danger{background:var(--danger-bg);color:var(--danger-txt)}
+.badge-info{background:var(--info-bg);color:var(--info-txt)}
+.badge-gray{background:var(--bg2);color:var(--txt2);border:0.5px solid var(--bdr)}
+.badge-purple{background:#eeedfe;color:#3c3489}
+.fl{display:block;font-size:11px;color:var(--txt2);font-weight:500;margin-bottom:3px}
+.fi{width:100%;height:34px;border:0.5px solid var(--bdr2);border-radius:7px;padding:0 10px;font-size:12px;background:var(--bg);color:var(--txt)}
+.fi:focus{outline:none;border-color:var(--acc)}
+.fs{width:100%;height:34px;border:0.5px solid var(--bdr2);border-radius:7px;padding:0 10px;font-size:12px;background:var(--bg);color:var(--txt)}
+.fgp{margin-bottom:10px}
+.bar-wrap{height:5px;background:var(--bg2);border-radius:3px;overflow:hidden;margin-top:5px}
+.bar-fill{height:100%;border-radius:3px;transition:width .4s}
+.tab-pills{display:flex;gap:6px;flex-wrap:wrap}
+.tab-pill{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:500;cursor:pointer;border:0.5px solid var(--bdr2);color:var(--txt2);background:transparent;transition:all .12s}
+.tab-pill.on{background:var(--acc);color:#000;border-color:var(--acc)}
+.ld{display:flex;align-items:center;justify-content:center;padding:60px;color:var(--txt3);gap:10px;font-size:13px}
+.sp{width:18px;height:18px;border-radius:50%;border:2px solid var(--bdr2);border-top-color:var(--acc);animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;bottom:20px;right:20px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:500;z-index:9999;animation:fadein .3s}
+.toast.ok{background:var(--ok-bg);color:var(--ok-txt);border:1px solid var(--ok-txt)}
+.toast.er{background:var(--danger-bg);color:var(--danger-txt);border:1px solid var(--danger-txt)}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--bg);border-radius:12px;width:100%;max-width:680px;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal-header{padding:16px 20px;border-bottom:0.5px solid var(--bdr);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg);z-index:1}
+.modal-header h2{font-size:15px;font-weight:600;margin:0}
+.modal-body{padding:20px}
+.close-btn{background:none;border:none;font-size:20px;cursor:pointer;color:var(--txt3);line-height:1;padding:0 4px}
+.empty{text-align:center;padding:48px 24px;color:var(--txt3)}
+.empty-icon{font-size:32px;margin-bottom:12px}
+.alert-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:8px;margin-bottom:6px;border:1px solid transparent}
+.alert-row.critico{background:var(--danger-bg);border-color:rgba(229,57,53,.2)}
+.alert-row.atencao{background:var(--warn-bg);border-color:rgba(245,158,11,.2)}
+.alert-row.info{background:var(--info-bg);border-color:rgba(26,140,255,.2)}
+.alert-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:4px}
+.pneu-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-items:center;justify-items:center}
+.pneu-pos{width:42px;height:42px;border:2px solid var(--bdr2);border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px;font-weight:600;color:var(--txt3);cursor:pointer;transition:all .12s;line-height:1.2}
+.pneu-pos:hover{transform:scale(1.05)}
+.pneu-pos.ok{border-color:var(--acc);background:var(--ok-bg);color:var(--ok-txt)}
+.pneu-pos.warn{border-color:var(--warn);background:var(--warn-bg);color:var(--warn-txt)}
+.pneu-pos.danger{border-color:var(--danger);background:var(--danger-bg);color:var(--danger-txt)}
+.pneu-pos.vazio{opacity:.4;cursor:default}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:3px 8px;border-radius:10px;background:var(--bg2);color:var(--txt2);border:0.5px solid var(--bdr)}
+.link-rg{color:var(--acc2);font-size:12px;cursor:pointer;text-decoration:none}
+.link-rg:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<div id="topbar-global" style="background:#0d1117;padding:8px 18px;display:flex;align-items:center;gap:12px;flex-shrink:0">
+  <span style="color:rgba(255,255,255,.35);font-size:12px" id="tg-brand">RentGest Pro</span>
+  <span style="color:rgba(255,255,255,.2)">›</span>
+  <span style="color:var(--acc);font-size:12px;font-weight:600">Manutenção de Frota</span>
+  <span style="flex:1"></span>
+  <span id="tg-portal-user" style="display:none;font-size:11px;color:rgba(255,255,255,.5)"></span>
+  <a id="tg-back" href="/" style="color:rgba(255,255,255,.45);font-size:11px;text-decoration:none">← Voltar ao sistema</a>
+  <button id="tg-logout" onclick="portalLogout()" style="display:none;font-size:11px;padding:3px 10px;border:0.5px solid rgba(0,217,148,.4);background:transparent;color:#00d994;border-radius:5px;cursor:pointer">Sair</button>
+</div>
+
+<div class="shell">
+<div class="sb">
+  <div class="sb-logo">
+    <div class="sb-mark">M</div>
+    <div><div class="sb-logo-text">Manutenção</div><div class="sb-logo-sub">Gestão de Frota</div></div>
+  </div>
+  <div class="sb-section">Principal</div>
+  <div class="nav-item on" data-pg="dashboard">
+    <span class="nav-icon">◈</span>Dashboard
+  </div>
+  <div class="nav-item" data-pg="os-lista">
+    <span class="nav-icon">≡</span>Ordens de serviço
+  </div>
+  <div class="nav-item" data-pg="preventiva">
+    <span class="nav-icon">◷</span>Plano preventivo
+  </div>
+  <div class="nav-item" data-pg="historico">
+    <span class="nav-icon">⊙</span>Histórico do veículo
+  </div>
+  <div class="sb-section">Controles</div>
+  <div class="nav-item" data-pg="pneus">
+    <span class="nav-icon">◎</span>Gestão de pneus
+  </div>
+  <div class="nav-item" data-pg="documentos">
+    <span class="nav-icon">▣</span>Documentação
+  </div>
+  <div class="nav-item" data-pg="alertas">
+    <span class="nav-icon">◬</span>Alertas
+    <span class="nb" id="nb-alertas">0</span>
+  </div>
+  <div class="sb-section">Catálogos</div>
+  <div class="nav-item" data-pg="catalogo-tipos">
+    <span class="nav-icon">&#9632;</span> Tipos de OS
+  </div>
+  <div class="nav-item" data-pg="catalogo-pecas">
+    <span class="nav-icon">◧</span>Peças
+  </div>
+  <div class="nav-item" data-pg="catalogo-servicos">
+    <span class="nav-icon">◫</span>Serviços
+  </div>
+  <div class="sb-section">Financeiro</div>
+  <div class="nav-item" data-pg="portal-parcelas" id="nav-portal-parcelas" style="display:none">
+    <span class="nav-icon">📄</span>Parcelas &amp; Notas
+  </div>
+  <div class="nav-item" data-pg="portal-relatorio" id="nav-portal-relatorio" style="display:none">
+    <span class="nav-icon">📊</span>Relatório de pagamentos
+  </div>
+  <div class="nav-item" data-pg="config-financeiro">
+    <span class="nav-icon">⚙</span>Config. financeira
+  </div>
+  <div class="nav-item" data-pg="custos">
+    <span class="nav-icon">◇</span>Custos e relatórios
+  </div>
+  <div style="flex:1"></div>
+  <div style="padding:12px 14px;border-top:1px solid rgba(255,255,255,.08)">
+    <div style="font-size:10px;color:rgba(255,255,255,.3)" id="sb-frota-info">Carregando...</div>
+  </div>
+</div>
+
+<div class="main">
+<div class="topbar">
+  <div class="topbar-title" id="page-title">Dashboard</div>
+  <div class="topbar-right" id="topbar-right"></div>
+</div>
+<div class="content" id="content"></div>
+</div>
+</div>
+
+<script>
+const API = '';
+let _veics = [], _tipos = [], _fornecs = [], _docTipos = [], _pneus = [], _pecasCat = [], _servicosCat = [];
+
+function fmtBR(v){return 'R$ '+parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function fmtD(s){if(!s)return '—';try{const[y,m,d]=s.split('-');return`${d}/${m}/${y}`}catch(e){return s}}
+function fmtN(v){return parseFloat(v||0).toLocaleString('pt-BR')}
+function hoje(){return new Date().toISOString().slice(0,10)}
+
+function toast(msg,tipo='ok'){
+  const t=document.createElement('div');
+  t.className=`toast ${tipo}`;t.textContent=msg;document.body.appendChild(t);
+  setTimeout(()=>t.remove(),3000);
+}
+
+function ld(){return'<div class="ld"><div class="sp"></div>Carregando...</div>'}
+
+function badge(st){
+  const m={
+    'Aberta':'badge-gray','Em execução':'badge-ok','Aguardando peça':'badge-warn',
+    'Concluída':'badge-ok','Cancelada':'badge-gray',
+    'Corretiva':'badge-warn','Preventiva':'badge-info',
+    'Revisão de fábrica':'badge-purple','Recall':'badge-danger',
+    'Garantia':'badge-ok','Sinistro':'badge-danger','Lavagem':'badge-info',
+    'Vigente':'badge-ok','Vencido':'badge-danger',
+    'Normal':'badge-gray','Urgente':'badge-warn','Crítica':'badge-danger',
+    'Crítico':'badge-danger','Atenção':'badge-warn','Info':'badge-info'
+  };
+  return`<span class="badge ${m[st]||'badge-gray'}">${st}</span>`;
+}
+
+async function api(path,opts={}){
+  try{
+    const _h={'Content-Type':'application/json'};
+    const _pt=localStorage.getItem('portal_token');
+    if(_pt) _h['X-Portal-Token']=_pt;
+    const res=await fetch(API+'/api/manut'+path,{headers:_h,...opts});
+    return await res.json();
+  }catch(e){return null}
+}
+
+async function loadBase(){
+  const _pt=localStorage.getItem('portal_token');
+  const _veicsUrl = _pt ? '/api/portal/me' : '/api/veiculos';
+  let _veicsRaw = await fetch(_veicsUrl, _pt?{headers:{'X-Portal-Token':_pt}}:{}).then(r=>r.json()).catch(()=>[]);
+  if(_pt && _veicsRaw && _veicsRaw.veiculos) _veicsRaw = _veicsRaw.veiculos;
+  [_veics,_tipos,_fornecs,_docTipos,_pneus,_pecasCat,_servicosCat]=await Promise.all([
+    Promise.resolve(_veicsRaw),
+    api('/tipos'),
+    fetch('/api/clientes').then(r=>r.json()).catch(()=>[]),
+    api('/doc_tipos'),
+    api('/pneus'),
+    api('/manut/pecas').catch(()=>[]),
+    api('/manut/servicos').catch(()=>[]),
+  ]);
+  _pecasCat = _pecasCat||[]; _servicosCat = _servicosCat||[];
+  _fornecs=(_fornecs||[]).filter(c=>['Fornecedor','Cliente','Outro'].includes(c.TipoCliente||''));
+  // Alerta badge
+  const al=await api('/alertas');
+  const nb=document.getElementById('nb-alertas');
+  if(nb&&al)nb.textContent=al.length;
+  // Sidebar frota info
+  const inf=document.getElementById('sb-frota-info');
+  if(inf)inf.innerHTML=`Frota: ${_veics.length} veículos`;
+}
+
+function navigate(pg){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
+  document.querySelector(`[data-pg="${pg}"]`)?.classList.add('on');
+  document.getElementById('page-title').textContent={
+    'dashboard':'Dashboard de manutenção',
+    'os-lista':'Ordens de serviço',
+    'os-nova':'Nova ordem de serviço',
+    'os-editar':'Editar ordem de serviço',
+    'preventiva':'Planos de manutenção preventiva',
+    'historico':'Histórico do veículo',
+    'pneus':'Gestão de pneus',
+    'documentos':'Documentação e obrigações',
+    'alertas':'Alertas',
+    'portal-parcelas':'Parcelas de aluguel & Notas de débito',
+    'portal-relatorio':'Relatório de pagamentos',
+    'catalogo-tipos':'Tipos de OS e mapeamento contábil','catalogo-pecas':'Catálogo de peças','catalogo-servicos':'Catálogo de serviços',
+    'config-financeiro':'Configuração financeira — OS','custos':'Custos e relatórios'
+  }[pg]||pg;
+  document.getElementById('content').innerHTML=ld();
+  document.getElementById('topbar-right').innerHTML='';
+  const fn={
+    'dashboard':dashboard,'os-lista':osLista,
+    'preventiva':preventiva,'historico':historico,'pneus':pneus,
+    'documentos':documentos,'alertas':alertas,'custos':custos,
+    'config-financeiro':configFinanceiro,
+    'portal-parcelas':portalParcelasPage,
+    'portal-relatorio':portalRelatorioPage,
+    'catalogo-tipos':catalogoTipos,'catalogo-pecas':catalogoPecas,'catalogo-servicos':catalogoServicos
+  };
+  if(fn[pg])fn[pg]();
+}
+
+// ── DASHBOARD ─────────────────────────────────────────────────────────────────
+async function dashboard(){
+  const isPortal = !!localStorage.getItem('portal_token');
+  let periodo='mes';
+  async function render(){
+    document.getElementById('topbar-right').innerHTML=`
+      <div class="tab-pills">
+        ${['hoje','semana','mes','ano'].map(p=>`<button class="tab-pill${p===periodo?' on':''}" onclick="window._dashPeriodo='${p}';navigateDash()">${{hoje:'Hoje',semana:'Semana',mes:'Mês',ano:'Ano'}[p]}</button>`).join('')}
+      </div>
+      <button class="btn-p btn-sm" onclick="osNova()">+ Nova OS</button>`;
+    window.navigateDash=()=>{periodo=window._dashPeriodo;render()};
+    const d=await api(`/dashboard?periodo=${periodo}`);
+    if(!d){document.getElementById('content').innerHTML='<div class="empty"><div class="empty-icon">⚠</div><p>Erro ao carregar dashboard</p></div>';return}
+    const custo=fmtBR(d.custo_periodo);
+
+    // Financial section for portal users
+    let finHtml = '';
+    if(isPortal){
+      const fin = await _portalFin();
+      finHtml = fin ? _renderFinanceiro(fin) : '';
+    }
+
+    document.getElementById('content').innerHTML=`
+    ${finHtml}
+    <div class="g4" style="margin-bottom:14px">
+      <div class="metric"><div class="metric-label">Em manutenção</div><div class="metric-val" style="color:var(--warn)">${d.veics_manut}</div><div class="metric-sub">veículos parados</div></div>
+      <div class="metric"><div class="metric-label">OS abertas</div><div class="metric-val">${d.os_abertas}</div><div class="metric-sub">em andamento</div></div>
+      <div class="metric"><div class="metric-label">Custo do período</div><div class="metric-val" style="font-size:16px">${custo}</div><div class="metric-sub">${{hoje:'hoje',semana:'últimos 7 dias',mes:'este mês',ano:'este ano'}[periodo]}</div></div>
+      <div class="metric"><div class="metric-label">Alertas ativos</div><div class="metric-val" style="color:var(--danger)" id="dash-alertas-count">…</div><div class="metric-sub">requerem ação</div></div>
+    </div>
+    <div class="g2" style="margin-bottom:12px">
+      <div class="card">
+        <div class="sec-title">Veículos em manutenção</div>
+        ${d.em_manut.length?`<table class="tbl">
+          <tr><th>Veículo</th><th>Tipo</th><th>Entrada</th><th>Status</th></tr>
+          ${d.em_manut.map(o=>`<tr>
+            <td><strong>${o.Placa||'—'}</strong><br><span style="color:var(--txt3);font-size:10px">${o.Marca||''} ${o.Modelo||''}</span></td>
+            <td>${badge(o.TipoNome||'—')}</td>
+            <td>${fmtD(o.DataEntrada)}</td>
+            <td>${badge(o.Status)}</td>
+          <td>${o.StatusFinanceiro==='Pendente'?'<span class="badge badge-warn">C/P Pendente</span>':o.StatusFinanceiro==='Quitado'?'<span class="badge badge-ok">Quitado</span>':o.GeraContaPagar===0?'<span class="badge badge-gray">Sem C/P</span>':''}</td>
+          </tr>`).join('')}
+        </table>`:'<div class="empty" style="padding:20px"><p>Nenhum veículo em manutenção</p></div>'}
+      </div>
+      <div class="card">
+        <div class="sec-title">Próximas manutenções</div>
+        ${d.proximas.length?`<table class="tbl">
+          <tr><th>Plano</th><th>Veículo</th><th>Prev.</th></tr>
+          ${d.proximas.map(p=>{
+            const venc=p.ProximaExecucaoData;
+            let dias=null;
+            try{dias=Math.round((new Date(venc)-new Date())/86400000)}catch(e){}
+            const cor=dias!==null&&dias<0?'var(--danger)':dias!==null&&dias<=7?'var(--warn)':'var(--txt)';
+            return`<tr>
+              <td>${p.Nome}</td>
+              <td style="color:var(--txt2)">${(p.Placa||(p.SegmentoNome?(p.SegmentoNome.split(',').length>1?p.SegmentoNome.split(',').length+' modelos':p.SegmentoNome.trim()):'Todos'))}</td>
+              <td style="color:${cor};font-weight:600">${fmtD(venc)}</td>
+            </tr>`;
+          }).join('')}
+        </table>`:'<div class="empty" style="padding:20px"><p>Sem manutenções próximas</p></div>'}
+      </div>
+    </div>
+    <div class="g2">
+      <div class="card">
+        <div class="sec-title">Custo por tipo</div>
+        ${d.custo_tipo.length?d.custo_tipo.map(t=>{
+          const max=d.custo_tipo[0].total||1;
+          const pct=Math.round(t.total/max*100);
+          return`<div style="margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
+              <span>${t.Nome||'Sem tipo'}</span>
+              <span style="font-weight:600">${fmtBR(t.total)}</span>
+            </div>
+            <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%;background:${t.Cor||'var(--acc2)'}"></div></div>
+          </div>`;
+        }).join(''):'<div class="empty" style="padding:20px"><p>Sem dados</p></div>'}
+      </div>
+      <div class="card">
+        <div class="sec-title">Top veículos por custo</div>
+        ${d.top_custos.length?`<table class="tbl">
+          <tr><th>Veículo</th><th style="text-align:right">Custo</th></tr>
+          ${d.top_custos.map((v,i)=>`<tr>
+            <td><strong>${v.Placa}</strong><br><span style="font-size:10px;color:var(--txt3)">${v.Modelo||''}</span></td>
+            <td style="text-align:right;font-weight:600;color:${i===0?'var(--danger)':i===1?'var(--warn)':'var(--txt)'}">${fmtBR(v.total)}</td>
+          </tr>`).join('')}
+        </table>`:'<div class="empty" style="padding:20px"><p>Sem dados</p></div>'}
+      </div>
+    </div>`;
+    // Load alert count
+    api('/alertas').then(al=>{
+      const el=document.getElementById('dash-alertas-count');
+      if(el)el.textContent=(al||[]).length;
+    });
+  }
+  await render();
+}
+
+// ── PORTAL: carregar resumo financeiro ──────────────────────────────────────
+async function _portalFin(){
+  const token=localStorage.getItem('portal_token');
+  if(!token) return null;
+  try{
+    const r=await fetch('/api/portal/dashboard_fin',{headers:{'X-Portal-Token':token}});
+    return r.ok ? await r.json() : null;
+  }catch(e){return null;}
+}
+
+function _renderFinanceiro(f){
+  const fmtK=v=>{
+    v=parseFloat(v||0);
+    if(v>=1e6) return 'R$ '+(v/1e6).toFixed(1).replace('.',',')+' M';
+    if(v>=1000) return 'R$ '+(v/1000).toFixed(1).replace('.',',')+' k';
+    return 'R$ '+v.toFixed(2).replace('.',',');
+  };
+  const vencHtml = (f.vencidas_qt>0) ? `
+    <div style="background:#fff5f5;border:1px solid rgba(229,57,53,.25);border-radius:7px;padding:10px 12px;margin-top:8px">
+      <div style="font-size:9px;font-weight:700;color:#991b1b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">⚠ Parcelas vencidas</div>
+      ${(f.vencidas_det||[]).map(v=>`
+        <div style="display:flex;justify-content:space-between;font-size:11px;padding:4px 0;border-bottom:0.5px solid rgba(229,57,53,.1)">
+          <span><strong>${v.NContratoAluguel}</strong> · Parc ${v.Parcela} · ${fmtD(String(v.Vencimento)?.slice(0,10))}</span>
+          <span style="font-weight:600;color:#e53935">${fmtBR(v.val)} <span style="font-size:9px;background:#fee2e2;padding:1px 5px;border-radius:6px;margin-left:4px">${Math.round(v.dias||0)}d</span></span>
+        </div>`).join('')}
+      <div style="margin-top:7px;display:flex;gap:6px;justify-content:flex-end">
+        <button class="btn-d" style="font-size:10px;background:#e53935;color:#fff" onclick="portalParcelas('vencidas')">📄 Emitir NDs das vencidas</button>
+        <button class="btn-s" style="font-size:10px" onclick="portalParcelas('vencidas')">Ver detalhes</button>
+      </div>
+    </div>` : '';
+
+  return `
+  <div style="margin-bottom:14px">
+    <div style="font-size:9px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.8px;border-top:0.5px solid var(--bdr);padding-top:8px;margin-bottom:8px">Visão geral da frota</div>
+    <div class="g4" style="margin-bottom:10px">
+      <div class="metric"><div class="metric-label">Contratos ativos</div><div class="metric-val" style="color:var(--acc2)">${f.contratos_ativos}</div><div class="metric-sub">contratos de aluguel</div></div>
+      <div class="metric"><div class="metric-label">Veículos locados</div><div class="metric-val">${f.total_veiculos}</div><div class="metric-sub">vinculados à conta</div></div>
+      <div class="metric"><div class="metric-label">Parcelas vencidas</div><div class="metric-val" style="color:${f.vencidas_qt>0?'var(--danger)':'var(--acc)'}">${f.vencidas_qt>0?f.vencidas_qt:'✓'}</div><div class="metric-sub">${f.vencidas_qt>0?fmtK(f.vencidas_val):'Em dia'}</div></div>
+      <div class="metric"><div class="metric-label">Total a pagar</div><div class="metric-val" style="font-size:15px">${fmtK((f.mes_atual?.valor||0)+(f.proximo_mes?.valor||0))}</div><div class="metric-sub">próximos 2 meses</div></div>
+    </div>
+    <div style="font-size:9px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.8px;border-top:0.5px solid var(--bdr);padding-top:8px;margin-bottom:8px">Resumo financeiro — parcelas de aluguel</div>
+    <div class="g2" style="margin-bottom:8px">
+      <div style="background:linear-gradient(135deg,#eaf4ff,#f0f9ff);border:1px solid rgba(26,140,255,.2);border-radius:7px;padding:10px 12px">
+        <div style="font-size:9px;font-weight:700;color:#0c447c;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">📅 ${f.mes_atual_label} — Mês atual</div>
+        <div style="font-size:16px;font-weight:700;color:#1a8cff">${fmtBR(f.mes_atual?.valor||0)}</div>
+        <div style="font-size:9px;color:#185fa5;margin-top:2px">${f.mes_atual?.qt||0} parcelas em aberto</div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">
+          ${(f.mes_atual?.tags||[]).map(t=>`<span style="font-size:8px;background:#e6f1fb;color:#0c447c;padding:1px 6px;border-radius:6px">${t.NContratoAluguel}</span>`).join('')}
+        </div>
+        <button class="btn-p" style="width:100%;margin-top:7px;font-size:10px;padding:5px;font-weight:600" onclick="portalParcelas('atual')">📄 Ver e emitir NDs</button>
+      </div>
+      <div style="background:linear-gradient(135deg,#f0fdf6,#f7fff9);border:1px solid rgba(0,217,148,.2);border-radius:7px;padding:10px 12px">
+        <div style="font-size:9px;font-weight:700;color:#065f46;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">🔓 ${f.proximo_mes_label} — Próximo mês</div>
+        <div style="font-size:16px;font-weight:700;color:var(--acc)">${fmtBR(f.proximo_mes?.valor||0)}</div>
+        <div style="font-size:9px;color:#065f46;margin-top:2px">${f.proximo_mes?.qt||0} parcelas previstas</div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">
+          ${(f.proximo_mes?.tags||[]).map(t=>`<span style="font-size:8px;background:#d1fae5;color:#065f46;padding:1px 6px;border-radius:6px">${t.NContratoAluguel}</span>`).join('')}
+        </div>
+        <button class="btn-p" style="width:100%;margin-top:7px;font-size:10px;padding:5px;font-weight:600;background:var(--acc);color:#000" onclick="portalParcelas('proximo')">📄 Ver e emitir NDs</button>
+      </div>
+    </div>
+    ${vencHtml}
+    <div style="font-size:9px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.8px;border-top:0.5px solid var(--bdr);padding-top:8px;margin-top:8px">Manutenção — OS e alertas</div>
+  </div>`;
+}
+
+function portalParcelas(aba){
+  navigate('portal-parcelas');
+  // Trigger tab after render
+  setTimeout(()=>{
+    const btn=document.querySelector(`.portal-tab[data-aba="${aba}"]`);
+    if(btn) btn.click();
+  },300);
+}
+
+// ── LISTA DE OS ───────────────────────────────────────────────────────────────
+async function osLista(){
+  document.getElementById('topbar-right').innerHTML=`
+    <button class="btn-p btn-sm" onclick="osNova()">+ Nova OS</button>`;
+  let q='',status='',tipo='';
+  async function render(){
+    const rows=await api(`/ordens?q=${encodeURIComponent(q)}&status=${encodeURIComponent(status)}&tipo=${encodeURIComponent(tipo)}`)||[];
+    document.getElementById('content').innerHTML=`
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+      <input class="fi" id="os-q" value="${q}" placeholder="Buscar placa, nº OS…" style="width:220px" oninput="window._osQ=this.value">
+      <select class="fs" id="os-status" style="width:160px" onchange="window._osStatus=this.value">
+        <option value="">Todos os status</option>
+        ${['Aberta','Em execução','Aguardando peça','Concluída','Cancelada'].map(s=>`<option value="${s}"${s===status?' selected':''}>${s}</option>`).join('')}
+      </select>
+      <select class="fs" id="os-tipo" style="width:160px" onchange="window._osTipo=this.value">
+        <option value="">Todos os tipos</option>
+        ${(_tipos||[]).map(t=>`<option value="${t.ID}"${String(t.ID)===String(tipo)?' selected':''}>${t.Nome}</option>`).join('')}
+      </select>
+      <button class="btn-s btn-sm" onclick="q=window._osQ||'';status=window._osStatus||'';tipo=window._osTipo||'';render()">🔍 Filtrar</button>
+      <span style="font-size:11px;color:var(--txt3);margin-left:auto">${rows.length} registro(s)</span>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      ${rows.length?`<table class="tbl">
+        <tr><th style="width:80px">Nº OS</th><th style="width:140px">Veículo</th><th style="width:120px">Tipo</th><th>Fornecedor</th><th style="width:90px">Entrada</th><th style="width:90px">Conclusão</th><th style="width:90px;text-align:right">Custo</th><th style="width:110px">Status</th><th style="width:120px"></th></tr>
+        ${rows.map(o=>`<tr style="cursor:pointer" onclick="osDetalhe(${o.ID})">
+          <td><strong style="color:var(--acc2)">${o.NumOS}</strong></td>
+          <td><strong>${o.Placa||'—'}</strong><br><span style="font-size:10px;color:var(--txt3)">${o.Marca||''} ${o.Modelo||''}</span></td>
+          <td>${badge(o.TipoNome||'—')}</td>
+          <td style="color:var(--txt2)">${o.FornecedorNome||o.ResponsavelInterno||'—'}</td>
+          <td>${fmtD(o.DataEntrada)}</td>
+          <td>${fmtD(o.DataConclusao)}</td>
+          <td style="text-align:right;font-weight:600">${o.CustoTotal>0?fmtBR(o.CustoTotal):'—'}</td>
+          <td>${badge(o.Status)}</td>
+          <td style="white-space:nowrap;display:flex;gap:4px;align-items:center">
+            <button class="btn-s btn-sm" onclick="event.stopPropagation();osDetalhe(${o.ID})">Ver</button>
+            ${!['Concluída','Cancelada'].includes(o.Status)?`
+              <button class="btn-p btn-sm" onclick="event.stopPropagation();modalConcluirOS(${o.ID})">Concluir</button>
+              <button class="btn-sm" style="border:0.5px solid var(--danger);color:var(--danger);border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;background:none"
+                onclick="event.stopPropagation();cancelarOS(${o.ID},'${o.NumOS}')">Cancelar</button>
+            `:''}
+          </td>
+        </tr>`).join('')}
+      </table>`:'<div class="empty"><div class="empty-icon">📋</div><p>Nenhuma OS encontrada.</p></div>'}
+    </div>`;
+  }
+  await render();
+}
+
+// ── NOVA / EDITAR OS ──────────────────────────────────────────────────────────
+function osNova(id=null){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
+  document.getElementById('page-title').textContent='Nova ordem de serviço';
+  document.getElementById('content').innerHTML=ld();
+  document.getElementById('topbar-right').innerHTML='';
+  _renderOsForm(null, null);
+}
+
+async function cancelarOS(id, numOS){
+  if(!confirm(`Cancelar a OS ${numOS}?\n\nO veículo voltará ao status Disponível.`)) return;
+  const r = await api(`/ordens/${id}/cancelar`, {method:'POST', body:JSON.stringify({})});
+  if(r?.ok){
+    toast(`OS ${numOS} cancelada.`);
+    osLista();
+  } else {
+    toast(r?.error || 'Erro ao cancelar', 'er');
+  }
+}
+
+
+async function osDetalhe(id){
+  const os=await api(`/ordens/${id}`);
+  if(!os||os.error){toast('Erro ao carregar OS','er');return}
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
+  document.getElementById('page-title').textContent=`OS ${os.NumOS}`;
+  document.getElementById('content').innerHTML=ld();
+  document.getElementById('topbar-right').innerHTML='';
+  _renderOsForm(os, id);
+}
+
+function _renderOsForm(os, id){
+  const isNew=!id;
+  document.getElementById('topbar-right').innerHTML=`
+    <button class="btn-s btn-sm" onclick="osLista()">← Voltar</button>`;
+
+  const vOpts=(_veics||[]).map(v=>`<option value="${v.ID}"${os&&os.ID_Veiculo==v.ID?' selected':''}>${v.Placa||'S/Placa'} — ${v.Marca||''} ${v.Modelo||''}</option>`).join('');
+  const tOpts=(_tipos||[]).map(t=>`<option value="${t.ID}"${os&&os.ID_TipoManut==t.ID?' selected':''}>${t.Nome}</option>`).join('');
+  const fOpts=(_fornecs||[]).map(f=>`<option value="${f.ID}"${os&&os.ID_Fornecedor==f.ID?' selected':''}>${f.Razao||f.Fantasia}</option>`).join('');
+  const statusOpts=['Aberta','Em execução','Aguardando peça','Aguardando aprovação','Concluída','Cancelada'].map(s=>`<option value="${s}"${os&&os.Status===s?' selected':(!os&&s==='Aberta'?' selected':'')}>${s}</option>`).join('');
+  const priOpts=['Normal','Urgente','Crítica'].map(p=>`<option value="${p}"${os&&os.Prioridade===p?' selected':(!os&&p==='Normal'?' selected':'')}>${p}</option>`).join('');
+
+  const servicos=(os?.servicos||[]).map(s=>_servRow(s)).join('');
+  const pecas=(os?.pecas||[]).map(p=>_pecaRow(p)).join('');
+
+  document.getElementById('content').innerHTML=`
+  <div class="g2" style="align-items:start">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:12px">Identificação</div>
+        <div class="g3">
+          <div class="fgp"><label class="fl">Nº da OS</label><input class="fi" id="os-num" value="${os?.NumOS||''}" placeholder="Gerado auto" ${os?'readonly':''}></div>
+          <div class="fgp"><label class="fl">Tipo *</label><select class="fs" id="os-tipo"><option value="">— Selecione —</option>${tOpts}</select></div>
+          <div class="fgp"><label class="fl">Prioridade</label><select class="fs" id="os-pri">${priOpts}</select></div>
+          <div class="fgp ff"><label class="fl">Veículo *</label><select class="fs" id="os-vei" onchange="osAutoFillKm(this)"><option value="">— Selecione —</option>${vOpts}</select></div>
+          <div class="fgp"><label class="fl">KM na entrada</label><input class="fi" id="os-km" type="number" value="${os?.KmEntrada||0}"></div>
+          <div class="fgp"><label class="fl">Data de entrada</label><input class="fi" id="os-dtent" type="date" value="${os?.DataEntrada||hoje()}"></div>
+          <div class="fgp"><label class="fl">Previsão conclusão</label><input class="fi" id="os-dtprev" type="date" value="${os?.DataPrevisao||''}"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:10px">Diagnóstico</div>
+        <div class="fgp"><label class="fl">Descrição do problema</label><textarea class="fi" id="os-prob" rows="2" style="height:auto;padding-top:8px;resize:vertical">${os?.DescProblema||''}</textarea></div>
+        <div class="fgp"><label class="fl">Diagnóstico técnico</label><textarea class="fi" id="os-diag" rows="2" style="height:auto;padding-top:8px;resize:vertical">${os?.Diagnostico||''}</textarea></div>
+      </div>
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:8px">Serviços executados</div>
+        <table class="tbl" id="tbl-servicos">
+          <tr><th>Descrição</th><th style="width:140px">Responsável</th><th style="width:100px">M.O. (R$)</th><th style="width:40px"></th></tr>
+          ${servicos}
+        </table>
+        <div style="margin-top:8px;position:relative">
+          <input class="fi" id="srv-search" placeholder="🔍 Buscar serviço por nome ou categoria…" autocomplete="off"
+            oninput="srvFiltrar(this.value)" onfocus="srvFiltrar(this.value)"
+            onblur="setTimeout(()=>{const d=document.getElementById('srv-dropdown');if(d)d.style.display='none'},200)"
+            style="width:100%;font-size:12px">
+          <div id="srv-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:200;
+            background:var(--bg);border:1px solid var(--bdr2);border-top:none;border-radius:0 0 6px 6px;
+            max-height:200px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.2)"></div>
+        </div>
+        <button class="btn-s btn-sm" style="margin-top:4px;font-size:11px" onclick="addServico()">+ Serviço avulso</button>
+
+        <div class="sec-title" style="margin-top:14px;margin-bottom:8px">Peças utilizadas</div>
+        <table class="tbl" id="tbl-pecas">
+          <tr><th>Descrição</th><th style="width:60px">Qtd</th><th style="width:100px">Vl. unit.</th><th style="width:100px">Total</th><th style="width:40px"></th></tr>
+          ${pecas}
+        </table>
+        <div style="margin-top:8px;position:relative">
+          <input class="fi" id="pec-search" placeholder="🔍 Buscar peça por nome, SKU ou marca…" autocomplete="off"
+            oninput="pecFiltrar(this.value)" onfocus="pecFiltrar(this.value)"
+            onblur="setTimeout(()=>{const d=document.getElementById('pec-dropdown');if(d)d.style.display='none'},200)"
+            style="width:100%;font-size:12px">
+          <div id="pec-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:200;
+            background:var(--bg);border:1px solid var(--bdr2);border-top:none;border-radius:0 0 6px 6px;
+            max-height:200px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.2)"></div>
+        </div>
+        <button class="btn-s btn-sm" style="margin-top:4px;font-size:11px" onclick="addPeca()">+ Peça avulsa</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:10px">Fornecedor</div>
+        <div class="fgp"><label class="fl">Oficina / fornecedor</label><select class="fs" id="os-forn"><option value="">— Selecione —</option>${fOpts}</select></div>
+        <div class="fgp"><label class="fl">Responsável interno</label><input class="fi" id="os-resp" value="${os?.ResponsavelInterno||''}"></div>
+        <div class="fgp">
+          <label class="fl">Responsabilidade da manutenção</label>
+          <select class="fs" id="os-resp-manut" onchange="document.getElementById('os-resp-manut-aviso').style.display=this.value==='Locatario'?'block':'none'">
+            <option value="Locador"${(os?.ResponsabilidadeManut||'Locador')==='Locador'?' selected':''}>Locador</option>
+            <option value="Locatario"${(os?.ResponsabilidadeManut||'')==='Locatario'?' selected':''}>Locatário</option>
+          </select>
+          <div id="os-resp-manut-aviso" style="display:${(os?.ResponsabilidadeManut)==='Locatario'?'block':'none'};background:var(--warn-bg);border:1px solid rgba(245,158,11,.3);border-radius:6px;padding:7px 10px;font-size:11px;color:var(--warn-txt);margin-top:6px">
+            Locatário: OS registrada sem geração de conta a pagar para a locadora.
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:10px">Resumo de custos</div>
+        <div class="fgp"><label class="fl" style="display:flex;align-items:center;gap:4px">Mão de obra (R$) <span style="font-size:9px;color:var(--txt3);font-weight:400">calculado automaticamente</span></label>
+          <input class="fi" id="os-mo" type="number" step="0.01" value="${os?.CustoMaoObra||0}" readonly
+            style="background:var(--bg2);color:var(--acc2);font-weight:600;cursor:default"></div>
+        <div class="fgp"><label class="fl" style="display:flex;align-items:center;gap:4px">Peças (R$) <span style="font-size:9px;color:var(--txt3);font-weight:400">calculado automaticamente</span></label>
+          <input class="fi" id="os-pc" type="number" step="0.01" value="${os?.CustoPecas||0}" readonly
+            style="background:var(--bg2);color:var(--acc2);font-weight:600;cursor:default"></div>
+        <div class="fgp"><label class="fl">Outros (R$)</label>
+          <input class="fi" id="os-ou" type="number" step="0.01" value="${os?.CustoOutros||0}" oninput="calcTotal()" placeholder="0,00"></div>
+        <div style="border-top:0.5px solid var(--bdr);padding-top:10px;display:flex;justify-content:space-between;align-items:center">
+          <span style="font-weight:600">Total</span>
+          <span style="font-size:18px;font-weight:700;color:var(--acc)" id="os-total">${fmtBR(os?.CustoTotal||0)}</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:10px">Status da OS</div>
+        <div class="fgp"><label class="fl">Status</label><select class="fs" id="os-status">${statusOpts}</select></div>
+        ${os?.Status==='Concluída'?`<div class="fgp"><label class="fl">Data de conclusão</label><input class="fi" id="os-dtconc" type="date" value="${os?.DataConclusao||hoje()}"></div>`:`<div class="fgp" id="dtconc-wrap" style="display:none"><label class="fl">Data de conclusão</label><input class="fi" id="os-dtconc" type="date" value="${hoje()}"></div>`}
+        <div style="background:var(--warn-bg);border:1px solid rgba(245,158,11,.3);border-radius:7px;padding:8px 10px;font-size:11px;color:var(--warn-txt);margin-bottom:10px" id="os-aviso">
+          ⚠ Veículo ficará como <strong>Indisponível</strong> enquanto a OS estiver aberta.
+        </div>
+        <div class="fgp"><label class="fl">Observações</label><textarea class="fi" id="os-obs" rows="2" style="height:auto;padding-top:8px;resize:vertical">${os?.Observacao||''}</textarea></div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+          <button class="btn-p" onclick="salvarOS(${id||'null'})">💾 Salvar OS</button>
+          ${os && !['Concluída','Cancelada'].includes(os.Status) ? `<button class="btn-p" style="background:#0F6E56;border-color:#0F6E56" onclick="modalConcluirOS(${id})">✅ Concluir OS</button>` : ''}
+          ${os?`<button class="btn-s" onclick="window.open('/api/manut/ordens/${id}','_blank')">🖨 Ver dados</button>`:''}
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+  document.getElementById('os-status')?.addEventListener('change',function(){
+    const dtw=document.getElementById('dtconc-wrap');
+    if(dtw)dtw.style.display=this.value==='Concluída'?'block':'none';
+  });
+  // Recalcular totais ao carregar form com dados existentes
+  setTimeout(()=>{
+    // Recalcula cada linha de peça: Total = QTD * Vl. Unit
+    document.querySelectorAll('.peca-row').forEach(tr=>{
+      const inps=tr.querySelectorAll('input[type=number]');
+      const q=parseFloat(inps[0]?.value||0), u=parseFloat(inps[1]?.value||0);
+      const total=Math.round(q*u*100)/100;
+      const hn=tr.querySelector('.peca-total-num');
+      const ds=tr.querySelector('.peca-total-disp');
+      if(hn) hn.value=total.toFixed(2);
+      if(ds) ds.textContent=fmtBR(total);
+    });
+    calcMOTotal();
+    calcTotalOS();
+  }, 50);
+}
+
+function calcTotal(){
+  const mo=parseFloat(document.getElementById('os-mo')?.value||0);
+  const pc=parseFloat(document.getElementById('os-pc')?.value||0);
+  const ou=parseFloat(document.getElementById('os-ou')?.value||0);
+  const el=document.getElementById('os-total');
+  if(el)el.textContent=fmtBR(mo+pc+ou);
+}
+
+function _servRow(s){
+  return`<tr class="serv-row">
+    <td><input class="fi" style="height:28px" placeholder="Descrição do serviço" value="${s?.Descricao||''}"></td>
+    <td><input class="fi" style="height:28px" placeholder="Responsável" value="${s?.Responsavel||''}"></td>
+    <td><input class="fi" style="height:28px;text-align:right" type="number" step="0.01" value="${s?.CustoMaoObra||0}" oninput="calcMOTotal()"></td>
+    <td><button class="btn-s btn-sm" style="color:var(--danger)" onclick="this.closest('tr').remove();calcMOTotal()">✕</button></td>
+  </tr>`;
+}
+
+function _pecaRow(p){
+  const idPeca = p?.ID_Peca||'';
+  const ref = idPeca ? `<span style="font-size:9px;font-family:monospace;color:var(--txt3)">${p?.SKU||''}</span>` : '';
+  return`<tr class="peca-row" data-idpeca="${idPeca}">
+    <td>
+      <div style="display:flex;align-items:center;gap:4px">
+        <input class="fi" style="height:28px;flex:1" placeholder="Descrição ou buscar catálogo…" value="${p?.Descricao||''}"
+          oninput="this.closest('tr').dataset.idpeca=''">
+        ${ref}
+      </div>
+    </td>
+    <td><input class="fi" style="height:28px;text-align:center;width:60px" type="number" step="0.01" value="${p?.Quantidade||1}" oninput="calcPecaTotal(this)"></td>
+    <td><input class="fi" style="height:28px;text-align:right;width:90px" type="number" step="0.01" value="${p?.VlrUnitario||0}" oninput="calcPecaTotal(this)"></td>
+    <td>
+      <input type="hidden" class="peca-total-num" value="${(p?.VlrTotal||(( p?.Quantidade||1)*(p?.VlrUnitario||0))||0).toFixed(2)}">
+      <span class="peca-total-disp" style="display:block;text-align:right;font-size:12px;font-weight:600;color:var(--acc2);padding:0 4px;min-width:90px">
+        ${fmtBR(p?.VlrTotal||((p?.Quantidade||1)*(p?.VlrUnitario||0))||0)}
+      </span>
+    </td>
+    <td>
+      <div style="display:flex;flex-direction:column;gap:2px;align-items:center">
+        <button class="btn-s btn-sm" style="color:var(--danger);padding:2px 6px" onclick="this.closest('tr').remove();calcTotalOS()">✕</button>
+        ${(()=>{
+          const km=p?.VidaUtilKm||0;
+          if(!km) return '';
+          const kmEnt=getKmEntrada();
+          const prox=kmEnt>0?kmEnt+km:0;
+          return `<span style="font-size:8px;color:var(--acc2);white-space:nowrap;font-family:monospace" title="Vida útil: ${fmtN(km)}km${prox?' | Próx. troca: '+fmtN(prox)+'km':''}">
+            ${prox?fmtN(prox)+'km':fmtN(km)+'km'}
+          </span>`;
+        })()}
+      </div>
+    </td>
+  </tr>`;
+}
+function calcPecaTotal(inp){
+  const tr=inp.closest('tr');
+  const inps=tr.querySelectorAll('input[type=number]');
+  const q=parseFloat(inps[0].value||0), u=parseFloat(inps[1].value||0);
+  const total=Math.round(q*u*100)/100;
+  const hn=tr.querySelector('.peca-total-num');
+  const ds=tr.querySelector('.peca-total-disp');
+  if(hn) hn.value=total.toFixed(2);
+  if(ds) ds.textContent=fmtBR(total);
+  calcTotalOS();
+}
+function calcTotalOS(){
+  let totalPecas=0;
+  document.querySelectorAll('.peca-row').forEach(tr=>{
+    const hn=tr.querySelector('.peca-total-num');
+    if(hn){
+      totalPecas+=parseFloat(hn.value||0);
+    } else {
+      // fallback: calcular da qtd * unit
+      const inps=tr.querySelectorAll('input[type=number]');
+      const q=parseFloat(inps[0]?.value||0), u=parseFloat(inps[1]?.value||0);
+      totalPecas+=q*u;
+    }
+  });
+  const pcEl=document.getElementById('os-pc');
+  if(pcEl){pcEl.value=totalPecas.toFixed(2);calcTotal();}
+}
+function getKmEntrada(){ return parseFloat(document.getElementById('os-km')?.value||0); }
+
+function osAutoFillKm(sel) {
+  // Auto-fill KM from vehicle's current KM when selecting vehicle in new OS
+  const vid = parseInt(sel.value);
+  if (!vid) return;
+  const veiculo = (_veics||[]).find(v=>v.ID===vid);
+  const kmEl = document.getElementById('os-km');
+  if (kmEl && veiculo && (!kmEl.value || parseFloat(kmEl.value)===0)) {
+    kmEl.value = veiculo.KmAtual || 0;
+  }
+}
+
+function calcMOTotal(){
+  let totalMO=0;
+  document.querySelectorAll('.serv-row').forEach(tr=>{
+    const inp=tr.querySelectorAll('input[type=number]')[0];
+    totalMO+=parseFloat(inp?.value||0);
+  });
+  const moEl=document.getElementById('os-mo');
+  if(moEl){moEl.value=totalMO.toFixed(2);calcTotal();}
+}
+
+function addServico(s){
+  document.getElementById('tbl-servicos')?.insertAdjacentHTML('beforeend',_servRow(s||{}));
+  calcMOTotal();
+}
+function srvFiltrar(q){
+  const dd=document.getElementById('srv-dropdown');
+  if(!dd)return;
+  const cat=(_servicosCat||[])
+    .filter(s=>{
+      if(!q) return true;
+      const qL=q.toLowerCase();
+      return (s.Nome||'').toLowerCase().includes(qL)||(s.Categoria||'').toLowerCase().includes(qL);
+    })
+    .sort((a,b)=>(a.Nome||'').localeCompare(b.Nome||'','pt-BR'));
+  if(!cat.length){
+    dd.innerHTML='<div style="padding:10px 12px;font-size:12px;color:var(--txt3)">Nenhum serviço encontrado</div>';
+    dd.style.display='block';return;
+  }
+  dd.innerHTML=cat.map(s=>
+    `<div onclick="srvSelecionar(${s.ID})" style="padding:8px 12px;cursor:pointer;font-size:12px;
+      border-bottom:1px solid var(--bdr);display:flex;justify-content:space-between;align-items:center"
+      onmouseover="this.style.background='var(--bg2)'" onmouseout="this.style.background=''">
+      <div>
+        <strong>${s.Nome}</strong>
+        <span style="font-size:10px;color:var(--txt3);margin-left:6px">${s.Categoria||''}</span>
+        ${(s.pecas_kit||[]).length?`<span style="font-size:9px;background:rgba(0,217,148,.15);color:var(--acc);padding:1px 5px;border-radius:3px;margin-left:4px">${s.pecas_kit.length} peça(s)</span>`:''}
+      </div>
+      <span style="color:var(--acc2);font-size:11px;white-space:nowrap;margin-left:8px">R$ ${fmtBR(s.ValorMO)}</span>
+    </div>`
+  ).join('');
+  dd.style.display='block';
+}
+function srvSelecionar(id){
+  const srv=(_servicosCat||[]).find(s=>s.ID===id);
+  if(!srv)return;
+  addServico({Descricao:srv.Nome,Responsavel:'',CustoMaoObra:srv.ValorMO,ID_Servico:srv.ID});
+  (srv.pecas_kit||[]).forEach(k=>{
+    addPeca({Descricao:k.PecaDescricao+' — '+k.SKU,Quantidade:k.Quantidade,VlrUnitario:k.ValorReferencia,VlrTotal:k.Quantidade*k.ValorReferencia,ID_Peca:k.ID_Peca,SKU:k.SKU});
+  });
+  // M.O. recalculada automaticamente pelos serviços adicionados
+  setTimeout(calcMOTotal, 50);
+  if((srv.pecas_kit||[]).length) setTimeout(calcTotalOS,100);
+  if(srv.checklist_items?.length) toast('Kit: '+srv.pecas_kit.length+' peça(s) adicionada(s)');
+  // Fechar dropdown e limpar busca
+  const dd=document.getElementById('srv-dropdown');
+  if(dd) dd.style.display='none';
+  const si=document.getElementById('srv-search');
+  if(si) si.value='';
+}
+function buscarCatalogoServico(){ document.getElementById('srv-search')?.focus(); }
+function addPeca(p){
+  const row=_pecaRow(p||{});
+  document.getElementById('tbl-pecas')?.insertAdjacentHTML('beforeend',row);
+}
+function pecFiltrar(q){
+  const dd=document.getElementById('pec-dropdown');
+  if(!dd)return;
+  const cat=(_pecasCat||[])
+    .filter(p=>{
+      if(!q) return true;
+      const qL=q.toLowerCase();
+      return (p.Descricao||'').toLowerCase().includes(qL)||
+             (p.SKU||'').toLowerCase().includes(qL)||
+             (p.Marca||'').toLowerCase().includes(qL);
+    })
+    .sort((a,b)=>(a.Descricao||'').localeCompare(b.Descricao||'','pt-BR'));
+  if(!cat.length){
+    dd.innerHTML='<div style="padding:10px 12px;font-size:12px;color:var(--txt3)">Nenhuma peça encontrada</div>';
+    dd.style.display='block';return;
+  }
+  dd.innerHTML=cat.map(p=>`<div onclick="pecSelecionar(${p.ID})" style="padding:8px 12px;cursor:pointer;
+    font-size:12px;border-bottom:1px solid var(--bdr);display:flex;justify-content:space-between;align-items:center"
+    onmouseover="this.style.background='var(--bg2)'" onmouseout="this.style.background=''">
+    <div>
+      <strong>${p.Descricao}</strong>
+      ${p.Marca?`<span style="font-size:10px;color:var(--txt3);margin-left:4px">${p.Marca}</span>`:''}
+      ${p.SKU?`<span style="font-size:9px;font-family:monospace;color:var(--txt3);margin-left:4px">${p.SKU}</span>`:''}
+      ${p.Qualidade==='Original'?'<span style="font-size:9px;background:rgba(0,217,148,.15);color:var(--acc);padding:1px 5px;border-radius:3px;margin-left:4px">Original</span>':
+        p.Qualidade==='Paralelo'?'<span style="font-size:9px;background:rgba(26,140,255,.15);color:var(--acc2);padding:1px 5px;border-radius:3px;margin-left:4px">Paralelo</span>':''}
+    </div>
+    <span style="color:var(--acc2);font-size:11px;white-space:nowrap;margin-left:8px">R$ ${fmtBR(p.ValorReferencia)}</span>
+  </div>`).join('');
+  dd.style.display='block';
+}
+function pecSelecionar(id){
+  const p=(_pecasCat||[]).find(x=>x.ID===id);
+  if(!p)return;
+  addPeca({Descricao:p.Descricao+(p.Marca?' — '+p.Marca:''),Quantidade:1,
+    VlrUnitario:p.ValorReferencia,VlrTotal:p.ValorReferencia,ID_Peca:p.ID,SKU:p.SKU,
+    VidaUtilKm:p.VidaUtilKm||0});
+  const dd=document.getElementById('pec-dropdown');
+  if(dd) dd.style.display='none';
+  const si=document.getElementById('pec-search');
+  if(si) si.value='';
+}
+function buscarCatalogoPeca(){ document.getElementById('pec-search')?.focus(); }
+
+async function salvarOS(id){
+  const gv=i=>document.getElementById(i)?.value?.trim()||'';
+  const vei=gv('os-vei');
+  if(!vei)return toast('Selecione o veículo','er');
+
+  const servicos=[...document.querySelectorAll('.serv-row')].map(r=>{
+    const inps=r.querySelectorAll('input');
+    return{Descricao:inps[0].value,Responsavel:inps[1].value,CustoMaoObra:parseFloat(inps[2].value||0)};
+  }).filter(s=>s.Descricao);
+
+  const pecas=[...document.querySelectorAll('.peca-row')].map(r=>{
+    const inps=r.querySelectorAll('input');
+    return{Descricao:inps[0].value,Quantidade:parseFloat(inps[1].value||1),VlrUnitario:parseFloat(inps[2].value||0),VlrTotal:parseFloat(inps[1].value||1)*parseFloat(inps[2].value||0)};
+  }).filter(p=>p.Descricao);
+
+  const body={
+    ID_Veiculo:parseInt(vei),ID_TipoManut:parseInt(gv('os-tipo'))||null,
+    ID_Fornecedor:parseInt(gv('os-forn'))||null,
+    Prioridade:gv('os-pri'),Status:gv('os-status'),
+    KmEntrada:parseFloat(gv('os-km')||0),DataEntrada:gv('os-dtent'),
+    ResponsabilidadeManut:gv('os-resp-manut')||'Locador',
+    DataPrevisao:gv('os-dtprev'),DataConclusao:gv('os-dtconc'),
+    DescProblema:gv('os-prob'),Diagnostico:gv('os-diag'),
+    ResponsavelInterno:gv('os-resp'),
+    CustoMaoObra:parseFloat(gv('os-mo')||0),
+    CustoPecas:parseFloat(gv('os-pc')||0),
+    CustoOutros:parseFloat(gv('os-ou')||0),
+    Observacao:gv('os-obs'),
+  };
+
+  let res;
+  if(id){
+    res=await api(`/ordens/${id}`,{method:'PUT',body:JSON.stringify(body)});
+    if(res?.ok){
+      await api(`/ordens/${id}/servicos`,{method:'POST',body:JSON.stringify(servicos)});
+      await api(`/ordens/${id}/pecas`,{method:'POST',body:JSON.stringify(pecas)});
+      toast('OS atualizada!');osLista();
+    }else toast('Erro ao salvar','er');
+  }else{
+    res=await api('/ordens',{method:'POST',body:JSON.stringify(body)});
+    if(res?.id){
+      await api(`/ordens/${res.id}/servicos`,{method:'POST',body:JSON.stringify(servicos)});
+      await api(`/ordens/${res.id}/pecas`,{method:'POST',body:JSON.stringify(pecas)});
+      toast(`OS ${res.NumOS} criada!`);osLista();
+    }else toast('Erro ao criar OS','er');
+  }
+}
+
+// ── PREVENTIVA ────────────────────────────────────────────────────────────────
+async function preventiva(){
+  document.getElementById('topbar-right').innerHTML=
+    `<button class="btn-p btn-sm" onclick="modalPlano()">+ Novo plano</button>`;
+  document.getElementById('content').innerHTML=ld();
+  const rows=await api('/planos')||[];
+  if(!rows.length){
+    document.getElementById('content').innerHTML=
+      '<div class="empty"><div class="empty-icon">◷</div><p>Nenhum plano cadastrado.</p></div>';
+    return;
+  }
+
+  function statusLabel(s){
+    return{vencido:`<span class="badge badge-danger">Vencido</span>`,
+           proximo:`<span class="badge badge-warn">Próximo</span>`,
+           normal:`<span class="badge badge-ok">Normal</span>`,
+           sem_execucao:`<span class="badge badge-gray">Sem execução</span>`}[s]||'';
+  }
+  function statusDot(s){
+    return{vencido:'var(--danger)',proximo:'var(--warn)',normal:'var(--acc)',sem_execucao:'var(--txt3)'}[s]||'var(--txt3)';
+  }
+
+  document.getElementById('content').innerHTML=
+    `<div style="display:flex;flex-direction:column;gap:12px">${rows.map(p=>{
+      const veics=p.Veiculos||[];
+      const nVenc=p.QtdVencidos||0, nProx=p.QtdProximos||0, nSemEx=p.QtdSemExec||0;
+      const nNorm=(p.QtdVeiculos||0)-nVenc-nProx-nSemEx;
+      // Scope label
+      const tipos=(p.TipoVeiculoFiltro||'').split(',').map(s=>s.trim()).filter(Boolean);
+      const mods=(p.SegmentoNome||'').split(',').map(s=>s.trim()).filter(Boolean);
+      const scopeParts=[];
+      if(tipos.length) scopeParts.push('Tipo: '+tipos.join(', '));
+      if(mods.length)  scopeParts.push('Modelo: '+mods.join(', '));
+      if(p.Placa)      scopeParts.push('Placa: '+p.Placa);
+      if(!scopeParts.length) scopeParts.push('Toda a frota');
+      const scope=scopeParts.join(' › ');
+      const cardBorder=nVenc>0?'var(--danger)':nProx>0?'var(--warn)':'var(--bdr)';
+
+      return`<div class="card" style="border-color:${cardBorder}">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;gap:10px">
+          <div>
+            <div style="font-size:14px;font-weight:600">${p.Nome}</div>
+            <div style="font-size:11px;color:var(--txt3);margin-top:2px">${scope}</div>
+            <div style="font-size:11px;color:var(--txt2);margin-top:3px">
+              ${p.IntervaloKm>0?`A cada <strong>${fmtN(p.IntervaloKm)} km</strong>`:''}
+              ${p.IntervaloKm>0&&p.IntervaloDias>0?' ou ':''}
+              ${p.IntervaloDias>0?`<strong>${p.IntervaloDias} dias</strong>`:''}
+              ${p.ToleranciaKm>0||p.ToleranciaDias>0?` · Tolerância: ${p.ToleranciaKm>0?fmtN(p.ToleranciaKm)+' km':''}${p.ToleranciaDias>0?' '+p.ToleranciaDias+' dias':''}`:'' }
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0">
+            <div style="font-size:11px;color:var(--txt3)">${p.QtdVeiculos||0} veículo${(p.QtdVeiculos||0)!==1?'s':''}</div>
+            <div style="display:flex;gap:4px;margin-top:4px;justify-content:flex-end;flex-wrap:wrap">
+              ${nVenc?`<span class="badge badge-danger">${nVenc} venc.</span>`:''}
+              ${nProx?`<span class="badge badge-warn">${nProx} próx.</span>`:''}
+              ${nSemEx?`<span class="badge badge-gray">${nSemEx} s/exec.</span>`:''}
+              ${nNorm?`<span class="badge badge-ok">${nNorm} ok</span>`:''}
+            </div>
+          </div>
+        </div>
+
+        ${veics.length?`<div style="border:0.5px solid var(--bdr);border-radius:8px;overflow:hidden;margin-bottom:10px">
+          <table class="tbl" style="table-layout:auto">
+            <tr>
+              <th style="width:80px">Placa</th>
+              <th>Modelo</th>
+              <th style="width:90px">Tipo</th>
+              <th style="width:90px">Última exec.</th>
+              <th style="width:80px">Última KM</th>
+              <th style="width:100px">Próxima</th>
+              <th style="width:90px">Status</th>
+              <th style="width:70px"></th>
+            </tr>
+            ${veics.map(v=>`<tr>
+              <td><strong>${v.Placa}</strong></td>
+              <td style="color:var(--txt2)">${v.Modelo||'—'}</td>
+              <td style="font-size:10px;color:var(--txt3)">${v.TipoVeiculo||'—'}</td>
+              <td>${fmtD(v.UltimaData)}</td>
+              <td style="font-family:monospace;font-size:11px">${v.UltimaKm?fmtN(v.UltimaKm)+' km':'—'}</td>
+              <td style="font-size:11px">
+                ${v.ProximaData?`<div>${fmtD(v.ProximaData)}</div>`:''}
+                ${v.ProximaKm?`<div style="color:var(--txt3)">${fmtN(v.ProximaKm)} km</div>`:''}
+                ${v.KmRestante!==null?`<div style="color:${v.KmRestante<=0?'var(--danger)':'var(--txt3)'}; font-size:10px">${v.KmRestante<=0?Math.abs(v.KmRestante)+' km acima':v.KmRestante+' km restam'}</div>`:''}
+                ${!v.ProximaData&&!v.ProximaKm?'<span style="color:var(--txt3)">—</span>':''}
+              </td>
+              <td>${statusLabel(v.StatusCalc)}</td>
+              <td><button class="btn-s btn-sm" onclick="modalExecucao(${p.ID},${v.ID_Veiculo},'${v.Placa}',${v.KmAtual||0})">Registrar</button></td>
+            </tr>`).join('')}
+          </table>
+        </div>`:'<div style="font-size:11px;color:var(--txt3);padding:6px 0 8px">Nenhum veículo corresponde aos filtros deste plano.</div>'}
+
+        <div style="display:flex;gap:6px">
+          <button class="btn-s btn-sm" onclick="modalPlano(${p.ID})">Editar plano</button>
+          <button class="btn-p btn-sm" onclick="osNova()">Abrir OS</button>
+          <button class="btn-s btn-sm" style="color:var(--danger);margin-left:auto" onclick="delPlano(${p.ID})">Excluir</button>
+        </div>
+      </div>`;
+    }).join('')}</div>`;
+}
+
+// ── Modal registrar execução ──────────────────────────────────────────────────
+function modalExecucao(idPlano, idVeiculo, placa, kmAtual){
+  const m=document.createElement('div'); m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:480px">
+    <div class="modal-header"><h2>Registrar Execução</h2>
+      <button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div style="background:var(--bg2);border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:12px">
+        Veículo: <strong>${placa}</strong> · KM atual: <strong>${fmtN(kmAtual)}</strong>
+      </div>
+      <div class="g2">
+        <div class="fgp"><label class="fl">Data da execução *</label>
+          <input class="fi" id="ex-data" type="date" value="${hoje()}"></div>
+        <div class="fgp"><label class="fl">KM na execução *</label>
+          <input class="fi" id="ex-km" type="number" value="${kmAtual||0}"></div>
+        <div class="fgp ff"><label class="fl">OS vinculada (opcional)</label>
+          <select class="fs" id="ex-os"><option value="">— Sem OS vinculada —</option></select></div>
+        <div class="fgp ff"><label class="fl">Observação</label>
+          <input class="fi" id="ex-obs" placeholder="Opcional"></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn-p" onclick="salvarExecucao(${idPlano},${idVeiculo})">✅ Registrar</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+  // Load OS list for this vehicle
+  api(`/ordens?status=Concluída`).then(os=>{
+    const sel=document.getElementById('ex-os');
+    if(!sel||!os)return;
+    (os||[]).filter(o=>o.ID_Veiculo==idVeiculo).forEach(o=>{
+      const opt=document.createElement('option');
+      opt.value=o.ID; opt.textContent=`${o.NumOS} — ${fmtD(o.DataConclusao)}`;
+      sel.appendChild(opt);
+    });
+  });
+}
+
+async function salvarExecucao(idPlano, idVeiculo){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('ex-data')) return toast('Informe a data','er');
+  if(!gv('ex-km'))   return toast('Informe o KM','er');
+  const res=await api(`/planos/${idPlano}/execucoes`,{method:'POST',
+    body:JSON.stringify({ID_Veiculo:idVeiculo,DataExecucao:gv('ex-data'),
+      KmExecucao:parseFloat(gv('ex-km')||0),ID_OS:parseInt(gv('ex-os'))||null,
+      Observacao:gv('ex-obs')})});
+  if(res?.id){document.querySelector('.modal-bg')?.remove();toast('Execução registrada!');preventiva();}
+  else toast('Erro ao registrar','er');
+}
+
+// ── Funil: Tipo → Modelos → Placa ────────────────────────────────────────────
+let _plTipos=[], _plModelos=[], _plPlacas=[];
+
+function _plRenderAll(){
+  function chips(arr,cont,cls,removeFn){
+    const el=document.getElementById(cont);if(!el)return;
+    el.innerHTML=arr.length
+      ? arr.map(v=>`<span class="chip ${cls}">${v}<button class="chip-btn" onclick="${removeFn}(this,'${v.replace(/'/g,"\\'")}')">×</button></span>`).join('')
+      : `<span style="font-size:11px;color:var(--txt3)">${
+          cont==='pl-chips-tipo'?'Nenhum tipo — aplica a todos':
+          cont==='pl-chips-modelo'?'Nenhum modelo — aplica a todos do tipo':
+          'Nenhum veículo específico — aplica a todos acima'}</span>`;
+  }
+  chips(_plTipos,   'pl-chips-tipo',   'chip-type',  'plRemTipo');
+  chips(_plModelos, 'pl-chips-modelo', 'chip-model', 'plRemModelo');
+  chips(_plPlacas,  'pl-chips-placa',  'chip-plate', 'plRemPlaca');
+  // Update modelo select options filtered by selected types
+  const mSel=document.getElementById('pl-modelo-add');
+  if(mSel){
+    const allMods=[...new Set((_veics||[])
+      .filter(v=>!_plTipos.length||_plTipos.includes(v.TipoVeiculo))
+      .map(v=>v.Modelo).filter(Boolean))].sort();
+    mSel.innerHTML='<option value="">+ Adicionar modelo…</option>'+
+      allMods.filter(m=>!_plModelos.includes(m))
+             .map(m=>`<option value="${m}">${m}</option>`).join('');
+  }
+  // Update placa select filtered by types+models
+  const pSel=document.getElementById('pl-placa-add');
+  if(pSel){
+    const allVeics=(_veics||[])
+      .filter(v=>!_plTipos.length||_plTipos.includes(v.TipoVeiculo))
+      .filter(v=>!_plModelos.length||_plModelos.includes(v.Modelo));
+    pSel.innerHTML='<option value="">+ Veículo específico (placa)…</option>'+
+      allVeics.filter(v=>!_plPlacas.includes(v.Placa))
+              .map(v=>`<option value="${v.Placa}">${v.Placa} — ${v.Modelo}</option>`).join('');
+  }
+  // Summary
+  const el=document.getElementById('pl-resumo');
+  if(el){
+    let n=(_veics||[]).length;
+    if(_plPlacas.length) n=_plPlacas.length;
+    else{
+      let f=_veics||[];
+      if(_plTipos.length) f=f.filter(v=>_plTipos.includes(v.TipoVeiculo));
+      if(_plModelos.length) f=f.filter(v=>_plModelos.includes(v.Modelo));
+      n=f.length;
+    }
+    const parts=[];
+    if(_plTipos.length)  parts.push('Tipo: <strong>'+_plTipos.join(', ')+'</strong>');
+    if(_plModelos.length)parts.push('Modelo: <strong>'+_plModelos.join(', ')+'</strong>');
+    if(_plPlacas.length) parts.push('Placa: <strong>'+_plPlacas.join(', ')+'</strong>');
+    el.innerHTML=parts.length
+      ? `Aplica a <span style="color:var(--acc);font-weight:600">${n} veículo${n!==1?'s':''}</span> — ${parts.join(' › ')}`
+      : `Aplica a <strong>toda a frota</strong> (${n} veículos)`;
+  }
+}
+function plAddTipo(sel){
+  const v=sel.value; sel.value='';
+  if(!v||_plTipos.includes(v))return;
+  _plTipos.push(v);
+  _plModelos=_plModelos.filter(m=>(_veics||[]).some(vv=>_plTipos.includes(vv.TipoVeiculo)&&vv.Modelo===m));
+  _plPlacas=_plPlacas.filter(p=>(_veics||[]).some(vv=>_plModelos.length?_plModelos.includes(vv.Modelo):true)&&(_plTipos.length?_plTipos.includes(vv.TipoVeiculo):true)&&vv.Placa===p);
+  _plRenderAll();
+}
+function plRemTipo(btn,v){ _plTipos=_plTipos.filter(x=>x!==v);_plModelos=_plModelos.filter(m=>(_veics||[]).some(vv=>(!_plTipos.length||_plTipos.includes(vv.TipoVeiculo))&&vv.Modelo===m));_plPlacas=[];_plRenderAll(); }
+function plAddModelo(sel){
+  const v=sel.value; sel.value='';
+  if(!v||_plModelos.includes(v))return;
+  _plModelos.push(v);
+  _plPlacas=_plPlacas.filter(p=>(_veics||[]).some(vv=>_plModelos.includes(vv.Modelo)&&vv.Placa===p));
+  _plRenderAll();
+}
+function plRemModelo(btn,v){ _plModelos=_plModelos.filter(x=>x!==v);_plPlacas=[];_plRenderAll(); }
+function plAddPlaca(sel){
+  const v=sel.value; sel.value='';
+  if(!v||_plPlacas.includes(v))return;
+  _plPlacas.push(v); _plRenderAll();
+}
+function plRemPlaca(btn,v){ _plPlacas=_plPlacas.filter(x=>x!==v);_plRenderAll(); }
+
+function modalPlano(id=null){
+  _plTipos=[]; _plModelos=[]; _plPlacas=[];
+  const m=document.createElement('div'); m.className='modal-bg';
+  m.innerHTML=`<div class="modal">
+    <div class="modal-header">
+      <h2>${id?'Editar':'Novo'} Plano Preventivo</h2>
+      <button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="g2" style="margin-bottom:12px">
+        <div class="fgp ff"><label class="fl">Nome do plano *</label>
+          <input class="fi" id="pl-nome" placeholder="Ex: Troca de óleo — Caminhões"></div>
+        <div class="fgp ff"><label class="fl">Descrição</label>
+          <input class="fi" id="pl-desc" placeholder="Detalhes do serviço"></div>
+      </div>
+
+      <div style="font-size:10px;font-weight:600;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Abrangência — funil de seleção</div>
+
+      <div style="border:0.5px solid var(--bdr);border-radius:8px;overflow:hidden;margin-bottom:8px">
+        <div style="background:var(--bg2);padding:7px 12px;border-bottom:0.5px solid var(--bdr);font-size:11px;font-weight:600;display:flex;align-items:center;gap:6px">
+          <span style="width:18px;height:18px;border-radius:50%;background:var(--acc);color:#000;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">1</span>
+          Tipo de veículo
+        </div>
+        <div style="padding:8px 12px">
+          <select class="fs" id="pl-tipo-add" onchange="plAddTipo(this)" style="width:100%;margin-bottom:6px">
+            <option value="">+ Adicionar tipo…</option>
+            <option value="Moto">Moto</option>
+            <option value="Carro">Carro</option>
+            <option value="Caminhão">Caminhão</option>
+            <option value="Ônibus">Ônibus</option>
+            <option value="Van">Van / Utilitário</option>
+            <option value="Pickup">Pickup</option>
+            <option value="Trator">Trator</option>
+          </select>
+          <div id="pl-chips-tipo" style="min-height:22px;display:flex;flex-wrap:wrap;align-items:center">
+            <span style="font-size:11px;color:var(--txt3)">Nenhum tipo — aplica a todos</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="text-align:center;color:var(--txt3);font-size:13px;margin:2px 0">↓</div>
+
+      <div style="border:0.5px solid var(--bdr);border-radius:8px;overflow:hidden;margin-bottom:8px">
+        <div style="background:var(--bg2);padding:7px 12px;border-bottom:0.5px solid var(--bdr);font-size:11px;font-weight:600;display:flex;align-items:center;gap:6px">
+          <span style="width:18px;height:18px;border-radius:50%;background:var(--acc2);color:#fff;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">2</span>
+          Modelo <span style="font-weight:400;color:var(--txt3)">(filtrado pelo tipo)</span>
+        </div>
+        <div style="padding:8px 12px">
+          <select class="fs" id="pl-modelo-add" onchange="plAddModelo(this)" style="width:100%;margin-bottom:6px">
+            <option value="">+ Adicionar modelo…</option>
+          </select>
+          <div id="pl-chips-modelo" style="min-height:22px;display:flex;flex-wrap:wrap;align-items:center">
+            <span style="font-size:11px;color:var(--txt3)">Nenhum modelo — aplica a todos do tipo</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="text-align:center;color:var(--txt3);font-size:13px;margin:2px 0">↓</div>
+
+      <div style="border:0.5px solid var(--bdr);border-radius:8px;overflow:hidden;margin-bottom:10px">
+        <div style="background:var(--bg2);padding:7px 12px;border-bottom:0.5px solid var(--bdr);font-size:11px;font-weight:600;display:flex;align-items:center;gap:6px">
+          <span style="width:18px;height:18px;border-radius:50%;background:#639922;color:#fff;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">3</span>
+          Placa específica <span style="font-weight:400;color:var(--txt3)">(filtrado pelo modelo)</span>
+        </div>
+        <div style="padding:8px 12px">
+          <select class="fs" id="pl-placa-add" onchange="plAddPlaca(this)" style="width:100%;margin-bottom:6px">
+            <option value="">+ Veículo específico…</option>
+          </select>
+          <div id="pl-chips-placa" style="min-height:22px;display:flex;flex-wrap:wrap;align-items:center">
+            <span style="font-size:11px;color:var(--txt3)">Nenhum veículo específico — aplica a todos acima</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:var(--bg2);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:11px" id="pl-resumo">
+        Aplica a <strong>toda a frota</strong>
+      </div>
+
+      <div class="g2">
+        <div class="fgp"><label class="fl">Intervalo KM</label>
+          <input class="fi" id="pl-ikm" type="number" value="0" placeholder="0 = não usa KM"></div>
+        <div class="fgp"><label class="fl">Intervalo em dias</label>
+          <input class="fi" id="pl-idias" type="number" value="0"></div>
+        <div class="fgp"><label class="fl">Tolerância KM</label>
+          <input class="fi" id="pl-tkm" type="number" value="0"></div>
+        <div class="fgp"><label class="fl">Tolerância dias</label>
+          <input class="fi" id="pl-tdias" type="number" value="0"></div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        ${id?`<button class="btn-s" style="color:var(--danger);margin-right:auto" onclick="delPlano(${id})">Excluir</button>`:''}
+        <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn-p" onclick="salvarPlano(${id||'null'})">💾 Salvar plano</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+  // Populate modelo select on open
+  setTimeout(()=>_plRenderAll(), 50);
+  // Load if editing
+  if(id) api(`/planos/${id}`).then(p=>{
+    if(!p) return;
+    document.getElementById('pl-nome').value=p.Nome||'';
+    document.getElementById('pl-desc').value=p.Descricao||'';
+    document.getElementById('pl-ikm').value=p.IntervaloKm||0;
+    document.getElementById('pl-idias').value=p.IntervaloDias||0;
+    document.getElementById('pl-tkm').value=p.ToleranciaKm||0;
+    document.getElementById('pl-tdias').value=p.ToleranciaDias||0;
+    // Restore funil selections
+    if(p.TipoVeiculoFiltro) _plTipos=p.TipoVeiculoFiltro.split(',').map(s=>s.trim()).filter(Boolean);
+    if(p.SegmentoNome)       _plModelos=p.SegmentoNome.split(',').map(s=>s.trim()).filter(Boolean);
+    if(p.Placa)              _plPlacas=[p.Placa];
+    _plRenderAll();
+  });
+}
+
+async function salvarPlano(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('pl-nome')) return toast('Informe o nome do plano','er');
+  // If specific plates selected, map back to ID_Veiculo
+  let id_veiculo=null;
+  if(_plPlacas.length===1){
+    const vei=(_veics||[]).find(v=>v.Placa===_plPlacas[0]);
+    if(vei) id_veiculo=vei.ID;
+  }
+  const body={
+    Nome:gv('pl-nome'), Descricao:gv('pl-desc'),
+    ID_Veiculo: id_veiculo,
+    TipoVeiculoFiltro: _plTipos.join(','),
+    SegmentoNome: _plModelos.join(','),
+    IntervaloKm:parseFloat(gv('pl-ikm')||0), IntervaloDias:parseInt(gv('pl-idias')||0),
+    ToleranciaKm:parseFloat(gv('pl-tkm')||0), ToleranciaDias:parseInt(gv('pl-tdias')||0),
+  };
+  const res=id
+    ? await api(`/planos/${id}`,{method:'PUT',body:JSON.stringify(body)})
+    : await api('/planos',{method:'POST',body:JSON.stringify(body)});
+  if(res?.ok||res?.id){document.querySelector('.modal-bg')?.remove();toast('Plano salvo!');preventiva();}
+  else toast('Erro ao salvar','er');
+}
+
+
+
+async function delPlano(id){
+  if(!confirm('Excluir este plano?'))return;
+  await api(`/planos/${id}`,{method:'DELETE'});
+  toast('Plano excluído');preventiva();
+}
+
+// ── HISTÓRICO ─────────────────────────────────────────────────────────────────
+async function historico(){
+  let id_vei=_veics[0]?.ID||'';
+  const vOpts=(_veics||[]).map(v=>`<option value="${v.ID}"${String(v.ID)===String(id_vei)?' selected':''}>${v.Placa} — ${v.Marca||''} ${v.Modelo||''}</option>`).join('');
+  document.getElementById('topbar-right').innerHTML=`
+    <select class="fs" id="hist-vei" style="width:280px" onchange="loadHistorico(this.value)">${vOpts}</select>`;
+  async function loadHistorico(vid){
+    id_vei=vid;
+    const d=await api(`/historico/${vid}`)||{ordens:[],total_custo:0,qtd_os:0,km_total:0,custo_km:0};
+    document.getElementById('content').innerHTML=`
+    <div class="g3" style="margin-bottom:14px">
+      <div class="metric"><div class="metric-label">Total investido</div><div class="metric-val" style="font-size:17px">${fmtBR(d.total_custo)}</div><div class="metric-sub">vida útil do veículo</div></div>
+      <div class="metric"><div class="metric-label">Custo por km</div><div class="metric-val" style="font-size:17px">${d.custo_km>0?'R$ '+d.custo_km.toFixed(4):'—'}</div><div class="metric-sub">frota: ${fmtN(d.km_total)} km totais</div></div>
+      <div class="metric"><div class="metric-label">Total de OS</div><div class="metric-val">${d.qtd_os}</div><div class="metric-sub">ordens de serviço</div></div>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      ${d.ordens.length?`<table class="tbl">
+        <tr><th style="width:90px">Data</th><th style="width:80px">OS</th><th style="width:120px">Tipo</th><th>Serviço/Descrição</th><th style="width:80px">KM</th><th>Fornecedor</th><th style="width:90px;text-align:right">Custo</th></tr>
+        ${d.ordens.map(o=>`<tr style="cursor:pointer" onclick="osDetalhe(${o.ID})">
+          <td>${fmtD(o.DataEntrada)}</td>
+          <td style="color:var(--acc2)">${o.NumOS}</td>
+          <td>${badge(o.TipoNome||'—')}</td>
+          <td style="color:var(--txt2)">${o.DescProblema||'—'}</td>
+          <td>${o.KmEntrada>0?fmtN(o.KmEntrada):'—'}</td>
+          <td style="color:var(--txt3)">${o.FornecedorNome||o.ResponsavelInterno||'—'}</td>
+          <td style="text-align:right;font-weight:600">${o.CustoTotal>0?fmtBR(o.CustoTotal):'—'}</td>
+        </tr>`).join('')}
+      </table>`:'<div class="empty"><div class="empty-icon">⊙</div><p>Nenhuma OS para este veículo.</p></div>'}
+    </div>`;
+  }
+  window.loadHistorico=loadHistorico;
+  if(id_vei)await loadHistorico(id_vei);
+  else document.getElementById('content').innerHTML='<div class="empty"><div class="empty-icon">⊙</div><p>Selecione um veículo.</p></div>';
+}
+
+// ── PNEUS ─────────────────────────────────────────────────────────────────────
+async function pneus(){
+  document.getElementById('topbar-right').innerHTML=`
+    <button class="btn-s btn-sm" onclick="modalNovoPneu()">+ Cadastrar pneu</button>
+    <button class="btn-p btn-sm" onclick="modalEventoPneu()">+ Novo evento</button>`;
+  let id_vei=_veics[0]?.ID||'';
+  const vOpts=(_veics||[]).map(v=>`<option value="${v.ID}"${String(v.ID)===String(id_vei)?' selected':''}>${v.Placa} — ${v.Modelo||''}</option>`).join('');
+
+  async function renderPneus(vid){
+    id_vei=vid;
+    const posicoes=await api(`/pneu_posicoes/${vid}`)||[];
+    // Posições padrão para diferentes tipos de veículo
+    const defPos=['DE','DD','TE','TD','EST'];
+    const posMap={};posicoes.forEach(p=>posMap[p.Posicao]=p);
+
+    const getPneuStatus=(pos)=>{
+      const p=posMap[pos];if(!p||!p.ID_Pneu)return'vazio';
+      const kmRodado=(p.KmAtual||0)-(p.KmInstalado||0);
+      const pct=p.KmVidaUtil>0?kmRodado/p.KmVidaUtil*100:0;
+      return pct>=100?'danger':pct>=80?'warn':'ok';
+    };
+
+    document.getElementById('content').innerHTML=`
+    <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center">
+      <select class="fs" id="pneu-vei" style="width:280px" onchange="renderPneusVei(this.value)">${vOpts}</select>
+    </div>
+    <div class="g2" style="align-items:start">
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:14px">Posições do veículo</div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:10px 0">
+          <div style="font-size:10px;color:var(--txt3)">DIANTEIRO</div>
+          <div style="display:flex;gap:50px">
+            ${['DE','DD'].map(pos=>`<div style="text-align:center">
+              <div class="pneu-pos ${getPneuStatus(pos)}" onclick="selecionarPosicao('${pos}',${vid})">${pos}<br><span style="font-size:8px">${posMap[pos]?.Medida||'—'}</span></div>
+            </div>`).join('<div style="width:50px;height:42px;background:var(--bg2);border-radius:4px;border:0.5px solid var(--bdr);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--txt3)">VEI</div>')}
+          </div>
+          <div style="font-size:10px;color:var(--txt3)">TRASEIRO</div>
+          <div style="display:flex;gap:10px">
+            ${['TE','TE2','','TD2','TD'].map(pos=>pos?`<div style="text-align:center">
+              <div class="pneu-pos ${getPneuStatus(pos)}" onclick="selecionarPosicao('${pos}',${vid})">${pos}<br><span style="font-size:8px">${posMap[pos]?.Medida||'—'}</span></div>
+            </div>`:`<div style="width:50px;height:42px;background:var(--bg2);border-radius:4px;border:0.5px solid var(--bdr)"></div>`).join('')}
+          </div>
+          <div style="font-size:10px;color:var(--txt3)">ESTEPE</div>
+          <div class="pneu-pos ${getPneuStatus('EST')}" onclick="selecionarPosicao('EST',${vid})">EST<br><span style="font-size:8px">${posMap['EST']?.Medida||'—'}</span></div>
+        </div>
+        <div style="display:flex;gap:12px;justify-content:center;margin-top:12px;font-size:10px;flex-wrap:wrap">
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--ok-bg);border:1.5px solid var(--acc);display:inline-block"></span>Normal</span>
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--warn-bg);border:1.5px solid var(--warn);display:inline-block"></span>Atenção (80%+)</span>
+          <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:2px;background:var(--danger-bg);border:1.5px solid var(--danger);display:inline-block"></span>Trocar (100%+)</span>
+        </div>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="sec-title" style="margin-bottom:8px">Pneus cadastrados</div>
+          <table class="tbl">
+            <tr><th>Marca/Modelo</th><th>Medida</th><th>Série</th><th>Status</th></tr>
+            ${(_pneus||[]).map(p=>`<tr>
+              <td><strong>${p.Marca||'—'}</strong><br><span style="font-size:10px;color:var(--txt3)">${p.Modelo||''}</span></td>
+              <td style="font-family:monospace;font-size:11px">${p.Medida||'—'}</td>
+              <td style="font-family:monospace;font-size:10px;color:var(--txt3)">${p.NumSerie||'—'}</td>
+              <td>${badge(p.Status==='Instalado'?'Em execução':p.Status==='Descartado'?'Cancelada':p.Status==='Estoque'?'ok':p.Status)}</td>
+            </tr>`).join('')}
+          </table>
+          ${!(_pneus||[]).length?'<div class="empty" style="padding:16px"><p>Nenhum pneu cadastrado.</p></div>':''}
+        </div>
+      </div>
+    </div>`;
+    window.selecionarPosicao=async(pos,vid)=>{
+      const p=posMap[pos];
+      if(!p||!p.ID_Pneu){toast(`Posição ${pos}: sem pneu instalado`);return;}
+      const ev=await api(`/pneu_eventos?id_pneu=${p.ID_Pneu}`)||[];
+      toast(`Pneu ${p.Marca||''} ${p.Modelo||''} — ${p.Medida||''} — ${p.NumSerie||''}`);
+    };
+  }
+  window.renderPneusVei=renderPneus;
+  if(id_vei)await renderPneus(id_vei);
+  else document.getElementById('content').innerHTML='<div class="empty"><div class="empty-icon">◎</div><p>Selecione um veículo.</p></div>';
+}
+
+function modalNovoPneu(){
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal"><div class="modal-header"><h2>Cadastrar Pneu</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+  <div class="modal-body"><div class="g2">
+    <div class="fgp"><label class="fl">Marca *</label><input class="fi" id="pn-marca" placeholder="Michelin, Bridgestone…"></div>
+    <div class="fgp"><label class="fl">Modelo</label><input class="fi" id="pn-modelo"></div>
+    <div class="fgp"><label class="fl">Medida *</label><input class="fi" id="pn-medida" placeholder="275/70 R22.5"></div>
+    <div class="fgp"><label class="fl">DOT</label><input class="fi" id="pn-dot" placeholder="1224" style="font-family:monospace"></div>
+    <div class="fgp"><label class="fl">Nº de série</label><input class="fi" id="pn-serie" style="font-family:monospace"></div>
+    <div class="fgp"><label class="fl">Vida útil (km)</label><input class="fi" id="pn-kmvida" type="number" value="80000"></div>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+    <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+    <button class="btn-p" onclick="salvarPneu()">💾 Salvar</button>
+  </div></div></div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+}
+
+async function salvarPneu(){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('pn-marca'))return toast('Informe a marca','er');
+  const res=await api('/pneus',{method:'POST',body:JSON.stringify({Marca:gv('pn-marca'),Modelo:gv('pn-modelo'),Medida:gv('pn-medida'),DOT:gv('pn-dot'),NumSerie:gv('pn-serie'),KmVidaUtil:parseFloat(gv('pn-kmvida')||80000)})});
+  if(res?.id){document.querySelector('.modal-bg')?.remove();toast('Pneu cadastrado!');_pneus=await api('/pneus')||[];pneus();}
+  else toast('Erro','er');
+}
+
+function modalEventoPneu(){
+  const pOpts=(_pneus||[]).map(p=>`<option value="${p.ID}">${p.Marca} ${p.Modelo} — ${p.NumSerie}</option>`).join('');
+  const vOpts=(_veics||[]).map(v=>`<option value="${v.ID}">${v.Placa} — ${v.Modelo}</option>`).join('');
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal"><div class="modal-header"><h2>Novo Evento de Pneu</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+  <div class="modal-body"><div class="g2">
+    <div class="fgp ff"><label class="fl">Pneu *</label><select class="fs" id="ev-pneu"><option value="">— Selecione —</option>${pOpts}</select></div>
+    <div class="fgp"><label class="fl">Tipo de evento *</label><select class="fs" id="ev-tipo"><option>Instalação</option><option>Rodízio</option><option>Balanceamento</option><option>Alinhamento</option><option>Reparo</option><option>Descarte</option></select></div>
+    <div class="fgp"><label class="fl">Veículo</label><select class="fs" id="ev-vei"><option value="">— Selecione —</option>${vOpts}</select></div>
+    <div class="fgp"><label class="fl">Data</label><input class="fi" id="ev-data" type="date" value="${hoje()}"></div>
+    <div class="fgp"><label class="fl">KM do evento</label><input class="fi" id="ev-km" type="number" value="0"></div>
+    <div class="fgp"><label class="fl">Custo (R$)</label><input class="fi" id="ev-custo" type="number" value="0" step="0.01"></div>
+    <div class="fgp"><label class="fl">Posição anterior</label><input class="fi" id="ev-posant" placeholder="DE, DD, TE…"></div>
+    <div class="fgp"><label class="fl">Posição nova</label><input class="fi" id="ev-posnov" placeholder="DE, DD, TE…"></div>
+    <div class="fgp ff"><label class="fl">Observação</label><input class="fi" id="ev-obs"></div>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+    <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+    <button class="btn-p" onclick="salvarEventoPneu()">💾 Salvar</button>
+  </div></div></div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+}
+
+async function salvarEventoPneu(){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('ev-pneu'))return toast('Selecione o pneu','er');
+  const res=await api('/pneu_eventos',{method:'POST',body:JSON.stringify({ID_Pneu:parseInt(gv('ev-pneu')),ID_Veiculo:parseInt(gv('ev-vei'))||null,TipoEvento:gv('ev-tipo'),Data:gv('ev-data'),KmEvento:parseFloat(gv('ev-km')||0),Custo:parseFloat(gv('ev-custo')||0),PosicaoAntes:gv('ev-posant'),PosicaoDepois:gv('ev-posnov'),Observacao:gv('ev-obs')})});
+  if(res?.id){document.querySelector('.modal-bg')?.remove();toast('Evento registrado!');pneus();}
+  else toast('Erro','er');
+}
+
+// ── DOCUMENTOS ────────────────────────────────────────────────────────────────
+async function documentos(){
+  document.getElementById('topbar-right').innerHTML=`
+    <button class="btn-s btn-sm" onclick="modalDocTipo()">+ Tipo de documento</button>
+    <button class="btn-p btn-sm" onclick="modalNovoDoc()">+ Novo documento</button>`;
+  let filtroStatus='';
+  async function renderDocs(){
+    const rows=await api(`/documentos?status=${filtroStatus}`)||[];
+    const tipos=_docTipos||[];
+    document.getElementById('content').innerHTML=`
+    <div class="card" style="margin-bottom:12px">
+      <div class="sec-title" style="margin-bottom:8px">Tipos de documento cadastrados</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        ${tipos.map(t=>`<span style="font-size:11px;padding:3px 10px;border-radius:10px;background:var(--bg2);border:0.5px solid var(--bdr);cursor:pointer" onclick="modalDocTipo(${t.ID})">${t.Nome} <span style="color:var(--txt3)">${t.Periodicidade}</span></span>`).join('')}
+        <button class="btn-s btn-sm" onclick="modalDocTipo()">+ Novo tipo</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <div class="tab-pills">
+        ${[['','Todos'],['vencendo','Vencendo em 30 dias'],['vencido','Vencidos']].map(([v,l])=>`<button class="tab-pill${v===filtroStatus?' on':''}" onclick="window._docFiltro='${v}';renderDocsWin()">${l}</button>`).join('')}
+      </div>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      ${rows.length?`<table class="tbl">
+        <tr><th style="width:120px">Veículo</th><th>Documento</th><th style="width:100px">Vencimento</th><th style="width:70px">Dias</th><th style="width:80px;text-align:right">Valor</th><th style="width:90px">Status</th><th style="width:80px"></th></tr>
+        ${rows.map(d=>{
+          const dias=d.DiasRestantes;
+          const cor=dias===null?'':dias<0?'var(--danger)':dias<=15?'var(--warn)':'var(--txt)';
+          return`<tr>
+            <td><strong>${d.Placa}</strong><br><span style="font-size:10px;color:var(--txt3)">${d.Modelo||''}</span></td>
+            <td>${d.TipoNome}${d.Descricao?`<br><span style="font-size:10px;color:var(--txt3)">${d.Descricao}</span>`:''}
+            <td style="color:${cor}">${fmtD(d.DataVencimento)}</td>
+            <td style="font-weight:600;color:${cor}">${dias!==null?(dias<0?`${Math.abs(dias)}d atraso`:`${dias}d`):''}</td>
+            <td style="text-align:right">${d.Valor>0?fmtBR(d.Valor):'—'}</td>
+            <td>${badge(dias!==null&&dias<0?'Vencido':d.Status)}</td>
+            <td><button class="btn-s btn-sm" onclick="modalEditarDoc(${d.ID})">Ver</button></td>
+          </tr>`;
+        }).join('')}
+      </table>`:'<div class="empty"><div class="empty-icon">▣</div><p>Nenhum documento encontrado.</p></div>'}
+    </div>`;
+  }
+  window.renderDocsWin=()=>{filtroStatus=window._docFiltro||'';renderDocs()};
+  await renderDocs();
+}
+
+function modalDocTipo(id=null){
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:480px"><div class="modal-header"><h2>${id?'Editar':'Novo'} Tipo de Documento</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+  <div class="modal-body"><div class="g2">
+    <div class="fgp ff"><label class="fl">Nome *</label><input class="fi" id="dt-nome" placeholder="Ex: IPVA, Licenciamento, Seguro"></div>
+    <div class="fgp ff"><label class="fl">Descrição</label><input class="fi" id="dt-desc"></div>
+    <div class="fgp"><label class="fl">Periodicidade</label><select class="fs" id="dt-per"><option>Anual</option><option>Semestral</option><option>Bienal</option><option>Mensal</option><option>Único</option></select></div>
+    <div class="fgp"><label class="fl">Alerta com antecedência (dias)</label><input class="fi" id="dt-dias" type="number" value="30"></div>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+    ${id?`<button class="btn-s" style="color:var(--danger);margin-right:auto" onclick="delDocTipo(${id})">Excluir</button>`:''}
+    <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+    <button class="btn-p" onclick="salvarDocTipo(${id||'null'})">💾 Salvar</button>
+  </div></div></div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+  if(id){const t=(_docTipos||[]).find(x=>x.ID==id);if(t){document.getElementById('dt-nome').value=t.Nome||'';document.getElementById('dt-desc').value=t.Descricao||'';document.getElementById('dt-per').value=t.Periodicidade||'Anual';document.getElementById('dt-dias').value=t.DiasAlerta||30;}}
+}
+
+async function salvarDocTipo(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('dt-nome'))return toast('Informe o nome','er');
+  const body={Nome:gv('dt-nome'),Descricao:gv('dt-desc'),Periodicidade:gv('dt-per'),DiasAlerta:parseInt(gv('dt-dias')||30)};
+  const res=id?await api(`/doc_tipos/${id}`,{method:'PUT',body:JSON.stringify(body)}):await api('/doc_tipos',{method:'POST',body:JSON.stringify(body)});
+  if(res?.ok||res?.id){document.querySelector('.modal-bg')?.remove();_docTipos=await api('/doc_tipos')||[];toast('Salvo!');documentos();}
+  else toast('Erro','er');
+}
+
+async function delDocTipo(id){
+  if(!confirm('Excluir este tipo?'))return;
+  await api(`/doc_tipos/${id}`,{method:'DELETE'});
+  _docTipos=await api('/doc_tipos')||[];document.querySelector('.modal-bg')?.remove();documentos();
+}
+
+function modalNovoDoc(){
+  const vOpts=(_veics||[]).map(v=>`<option value="${v.ID}">${v.Placa} — ${v.Modelo||''}</option>`).join('');
+  const tOpts=(_docTipos||[]).map(t=>`<option value="${t.ID}">${t.Nome}</option>`).join('');
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal"><div class="modal-header"><h2>Novo Documento</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+  <div class="modal-body"><div class="g2">
+    <div class="fgp"><label class="fl">Veículo *</label><select class="fs" id="doc-vei"><option value="">— Selecione —</option>${vOpts}</select></div>
+    <div class="fgp"><label class="fl">Tipo de documento *</label><select class="fs" id="doc-tipo"><option value="">— Selecione —</option>${tOpts}</select></div>
+    <div class="fgp ff"><label class="fl">Descrição adicional</label><input class="fi" id="doc-desc" placeholder="Ex: Apólice 2026, IPVA parcelado…"></div>
+    <div class="fgp"><label class="fl">Data de emissão</label><input class="fi" id="doc-emis" type="date"></div>
+    <div class="fgp"><label class="fl">Data de vencimento *</label><input class="fi" id="doc-venc" type="date"></div>
+    <div class="fgp"><label class="fl">Valor (R$)</label><input class="fi" id="doc-valor" type="number" step="0.01" value="0"></div>
+    <div class="fgp ff"><label class="fl">Observação</label><input class="fi" id="doc-obs"></div>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+    <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+    <button class="btn-p" onclick="salvarDoc(null)">💾 Salvar</button>
+  </div></div></div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+}
+
+async function modalEditarDoc(id){
+  const d=await api(`/documentos/${id}`);if(!d)return;
+  const vOpts=(_veics||[]).map(v=>`<option value="${v.ID}"${String(v.ID)===String(d.ID_Veiculo)?' selected':''}>${v.Placa}</option>`).join('');
+  const tOpts=(_docTipos||[]).map(t=>`<option value="${t.ID}"${String(t.ID)===String(d.ID_TipoDoc)?' selected':''}>${t.Nome}</option>`).join('');
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal"><div class="modal-header"><h2>Editar Documento — ${d.TipoNome}</h2><button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+  <div class="modal-body"><div class="g2">
+    <div class="fgp"><label class="fl">Veículo</label><select class="fs" id="doc-vei">${vOpts}</select></div>
+    <div class="fgp"><label class="fl">Tipo</label><select class="fs" id="doc-tipo">${tOpts}</select></div>
+    <div class="fgp ff"><label class="fl">Descrição</label><input class="fi" id="doc-desc" value="${d.Descricao||''}"></div>
+    <div class="fgp"><label class="fl">Data de emissão</label><input class="fi" id="doc-emis" type="date" value="${d.DataEmissao||''}"></div>
+    <div class="fgp"><label class="fl">Data de vencimento</label><input class="fi" id="doc-venc" type="date" value="${d.DataVencimento||''}"></div>
+    <div class="fgp"><label class="fl">Valor</label><input class="fi" id="doc-valor" type="number" step="0.01" value="${d.Valor||0}"></div>
+    <div class="fgp"><label class="fl">Status</label><select class="fs" id="doc-status"><option value="Vigente">Vigente</option><option value="Cancelado"${d.Status==='Cancelado'?' selected':''}>Cancelado</option></select></div>
+    <div class="fgp"><label class="fl">Observação</label><input class="fi" id="doc-obs" value="${d.Observacao||''}"></div>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+    <button class="btn-danger btn-sm" onclick="delDoc(${id})" style="margin-right:auto">Excluir</button>
+    <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+    <button class="btn-p" onclick="salvarDoc(${id})">💾 Salvar</button>
+  </div></div></div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+}
+
+async function salvarDoc(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('doc-vei'))return toast('Selecione o veículo','er');
+  if(!gv('doc-venc'))return toast('Informe a data de vencimento','er');
+  if(!gv('doc-tipo'))return toast('Selecione o tipo de documento','er');
+  const body={ID_Veiculo:parseInt(gv('doc-vei')),ID_TipoDoc:parseInt(gv('doc-tipo')),Descricao:gv('doc-desc'),DataEmissao:gv('doc-emis')||null,DataVencimento:gv('doc-venc'),Valor:parseFloat(gv('doc-valor')||0),Observacao:gv('doc-obs'),Status:gv('doc-status')||'Vigente'};
+  const res=id?await api(`/documentos/${id}`,{method:'PUT',body:JSON.stringify(body)}):await api('/documentos',{method:'POST',body:JSON.stringify(body)});
+  if(res?.ok||res?.id){document.querySelector('.modal-bg')?.remove();toast('Documento salvo!');documentos();}
+  else toast('Erro','er');
+}
+
+async function delDoc(id){
+  if(!confirm('Excluir este documento?'))return;
+  await api(`/documentos/${id}`,{method:'DELETE'});
+  document.querySelector('.modal-bg')?.remove();toast('Excluído');documentos();
+}
+
+// ── ALERTAS ───────────────────────────────────────────────────────────────────
+async function alertas(){
+  document.getElementById('topbar-right').innerHTML='';
+  const al=await api('/alertas')||[];
+  const nb=document.getElementById('nb-alertas');
+  if(nb)nb.textContent=al.length;
+
+  let filtro='todos';
+  function renderAlertas(f){
+    filtro=f;
+    const filtered=f==='todos'?al:al.filter(a=>a.criticidade===f||a.tipo===f);
+    document.getElementById('alertas-content').innerHTML=filtered.length?
+      filtered.map(a=>`<div class="alert-row ${a.criticidade==='Crítico'?'critico':a.criticidade==='Atenção'?'atencao':'info'}">
+        <div class="alert-dot" style="background:${a.criticidade==='Crítico'?'var(--danger)':a.criticidade==='Atenção'?'var(--warn)':'var(--acc2)'}"></div>
+        <div style="flex:1">
+          <div style="font-weight:600;font-size:12px">${a.titulo}</div>
+          <div style="font-size:11px;color:var(--txt2);margin-top:2px">${a.descricao}</div>
+        </div>
+        <span class="badge badge-${a.criticidade==='Crítico'?'danger':a.criticidade==='Atenção'?'warn':'info'}">${a.criticidade}</span>
+        <span class="badge badge-gray" style="margin-left:4px">${a.tipo}</span>
+        ${a.tipo==='Manutenção'?`<button class="btn-p btn-sm" onclick="osNova()">Abrir OS</button>`:''}
+        ${a.tipo==='Documento'?`<button class="btn-p btn-sm" onclick="navigate('documentos')">Ver doc.</button>`:''}
+        ${a.tipo==='Pneu'?`<button class="btn-s btn-sm" onclick="navigate('pneus')">Ver pneus</button>`:''}
+      </div>`).join('')
+      :'<div class="empty"><div class="empty-icon">◬</div><p>Nenhum alerta para esta categoria.</p></div>';
+  }
+
+  const criticos=al.filter(a=>a.criticidade==='Crítico').length;
+  const atencao=al.filter(a=>a.criticidade==='Atenção').length;
+  const info=al.filter(a=>a.criticidade==='Info').length;
+
+  document.getElementById('content').innerHTML=`
+  <div class="g3" style="margin-bottom:14px">
+    <div class="metric"><div class="metric-label">Críticos</div><div class="metric-val" style="color:var(--danger)">${criticos}</div><div class="metric-sub">ação imediata</div></div>
+    <div class="metric"><div class="metric-label">Atenção</div><div class="metric-val" style="color:var(--warn)">${atencao}</div><div class="metric-sub">monitorar</div></div>
+    <div class="metric"><div class="metric-label">Informativos</div><div class="metric-val">${info}</div><div class="metric-sub">sem urgência</div></div>
+  </div>
+  <div class="tab-pills" style="margin-bottom:12px">
+    ${[['todos',`Todos (${al.length})`],['Crítico',`Críticos (${criticos})`],['Atenção',`Atenção (${atencao})`],['Info',`Info (${info})`],['Manutenção','Manutenção'],['Documento','Documentos'],['Pneu','Pneus']].map(([v,l])=>`<button class="tab-pill${v===filtro?' on':''}" onclick="renderAlertasFilter('${v}')">${l}</button>`).join('')}
+  </div>
+  <div id="alertas-content"></div>
+  <div class="card" style="margin-top:14px">
+    <div class="sec-title" style="margin-bottom:10px">Configurar notificações de alerta</div>
+    <div class="g3">
+      <div class="fgp"><label class="fl">E-mail para alertas</label><input class="fi" id="alerta-email" placeholder="frota@empresa.com.br"></div>
+      <div class="fgp"><label class="fl">WhatsApp (número)</label><input class="fi" id="alerta-wpp" placeholder="+55 84 99999-0001"></div>
+      <div class="fgp"><label class="fl">Antecedência padrão</label><select class="fs"><option>30 dias</option><option>15 dias</option><option>7 dias</option></select></div>
+    </div>
+    <button class="btn-s btn-sm" style="margin-top:6px">Salvar configurações</button>
+  </div>`;
+  window.renderAlertasFilter=renderAlertas;
+  renderAlertas('todos');
+}
+
+// ── CUSTOS ────────────────────────────────────────────────────────────────────
+async function custos(){
+  const hoje_d=new Date();
+  let dtIni=hoje_d.getFullYear()+'-01-01', dtFim=hoje();
+  let idVei='';
+  async function renderCustos(){
+    document.getElementById('topbar-right').innerHTML=`
+      <input class="fi" id="cus-ini" type="date" value="${dtIni}" style="width:130px" onchange="window._cIni=this.value">
+      <input class="fi" id="cus-fim" type="date" value="${dtFim}" style="width:130px" onchange="window._cFim=this.value">
+      <select class="fs" id="cus-vei" style="width:180px" onchange="window._cVei=this.value"><option value="">Todos os veículos</option>${(_veics||[]).map(v=>`<option value="${v.ID}">${v.Placa}</option>`).join('')}</select>
+      <button class="btn-s btn-sm" onclick="dtIni=window._cIni||dtIni;dtFim=window._cFim||dtFim;idVei=window._cVei||'';renderCustosInner()">Filtrar</button>`;
+    await renderCustosInner();
+  }
+  async function renderCustosInner(){
+    const d=await api(`/custos?dt_ini=${dtIni}&dt_fim=${dtFim}&id_veiculo=${idVei}`)||{total:0,custo_km:0,por_tipo:[],por_veiculo:[],por_mes:[]};
+    document.getElementById('content').innerHTML=`
+    <div class="g4" style="margin-bottom:14px">
+      <div class="metric" style="grid-column:span 2"><div class="metric-label">Total no período</div><div class="metric-val">${fmtBR(d.total)}</div><div class="metric-sub">${dtIni} a ${dtFim}</div></div>
+      <div class="metric"><div class="metric-label">Veículos com custo</div><div class="metric-val">${d.por_veiculo.length}</div></div>
+      <div class="metric"><div class="metric-label">Custo médio / km</div><div class="metric-val">${d.custo_km>0?'R$ '+d.custo_km.toFixed(4):'—'}</div></div>
+    </div>
+    <div class="g2" style="margin-bottom:12px">
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:10px">Custo por tipo de manutenção</div>
+        ${d.por_tipo.length?d.por_tipo.map(t=>{const max=d.por_tipo[0].total||1;const pct=Math.round(t.total/max*100);return`<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px"><span>${t.Nome||'Sem tipo'}</span><span style="font-weight:600">${fmtBR(t.total)}</span></div><div class="bar-wrap"><div class="bar-fill" style="width:${pct}%;background:${t.Cor||'var(--acc2)'}"></div></div></div>`;}).join(''):'<div class="empty" style="padding:20px"><p>Sem dados para o período.</p></div>'}
+      </div>
+      <div class="card">
+        <div class="sec-title" style="margin-bottom:10px">Custo por veículo (top 10)</div>
+        ${d.por_veiculo.length?`<table class="tbl"><tr><th>Veículo</th><th>OS</th><th style="text-align:right">Total</th><th style="text-align:right">R$/km</th></tr>${d.por_veiculo.map((v,i)=>{const cpkm=v.KmAtual>0?(v.total/v.KmAtual).toFixed(4):'—';return`<tr><td><strong>${v.Placa}</strong><br><span style="font-size:10px;color:var(--txt3)">${v.Modelo||''}</span></td><td>${v.qtd_os}</td><td style="text-align:right;font-weight:600;color:${i===0?'var(--danger)':i===1?'var(--warn)':'var(--txt)'}">${fmtBR(v.total)}</td><td style="text-align:right;color:var(--txt3)">${cpkm}</td></tr>`;}).join('')}</table>`:'<div class="empty" style="padding:20px"><p>Sem dados.</p></div>'}
+      </div>
+    </div>
+    ${d.por_mes.length?`<div class="card"><div class="sec-title" style="margin-bottom:10px">Evolução mensal de custos</div><div style="display:flex;align-items:flex-end;gap:6px;height:100px">${(()=>{const max=Math.max(...d.por_mes.map(m=>m.total),1);return d.por_mes.map(m=>{const h=Math.round(m.total/max*100);return`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="background:var(--acc2);width:100%;height:${h}px;border-radius:4px 4px 0 0;opacity:.8"></div><div style="font-size:9px;color:var(--txt3)">${m.mes.slice(5)}</div></div>`;}).join('')})()}</div></div>`:''}`;
+  }
+  window.renderCustosInner=renderCustosInner;
+  await renderCustos();
+}
+
+// ── PORTAL: PARCELAS & NOTAS ─────────────────────────────────────────────────
+async function portalParcelasPage(){
+  const token=localStorage.getItem('portal_token');
+  const el=document.getElementById('content');
+  el.innerHTML=ld();
+  const fin=await _portalFin();
+  let abaAtiva='atual';
+  const tabs=['vencidas','atual','proximo','emitidas'];
+  const tabLabels={'vencidas':'⚠ Vencidas','atual':'Mês atual','proximo':'Próximo mês','emitidas':'Notas emitidas'};
+  let selIds=new Set();
+
+  async function renderAba(aba){
+    abaAtiva=aba; selIds=new Set();
+    const rows=await fetch(`/api/portal/parcelas?aba=${aba}`,{headers:{'X-Portal-Token':token}}).then(r=>r.json()).catch(()=>[]);
+    const total=rows.reduce((s,r)=>s+(parseFloat(r.Valor)||0),0);
+    const tabsHtml=tabs.map(t=>`<button class="portal-tab${t===aba?' on':''}" data-aba="${t}" style="padding:8px 14px;font-size:11px;border:none;border-bottom:2px solid ${t===aba?'#1a8cff':'transparent'};background:${t===aba?'#f8fbff':'#fff'};color:${t===aba?'#1a8cff':'#888'};cursor:pointer;font-weight:${t===aba?'600':'400'}" onclick="portalParcelasRender('${t}')">${tabLabels[t]}${t==='vencidas'&&(fin?.vencidas_qt||0)>0?` <span style="background:#e53935;color:#fff;font-size:9px;font-weight:700;padding:1px 5px;border-radius:7px">${fin.vencidas_qt}</span>`:''}</button>`).join('');
+
+    const rowsHtml=rows.map(r=>`
+      <tr>
+        <td><input type="checkbox" class="parc-chk" data-id="${r.ID}" data-ca="${r.CA_ID}" data-venc="${r.Vencimento}" ${selIds.has(r.ID)?'checked':''}></td>
+        <td style="font-weight:500">${r.NContratoAluguel}</td>
+        <td>${fmtD(r.Vencimento?.slice(0,10))}</td>
+        <td>${r.Parcela}</td>
+        <td style="color:var(--txt2)">${r.Placa||'—'}</td>
+        <td style="text-align:right;font-weight:500">${fmtBR(r.Valor)}</td>
+        <td>${r.Vencimento<new Date().toISOString().slice(0,10)?'<span class="badge badge-warn" style="background:#fee2e2;color:#991b1b">Vencida</span>':'<span class="badge badge-warn">Aberto</span>'}</td>
+        <td><button class="btn-p btn-sm" style="font-size:9px" onclick="portalEmitirND(${r.CA_ID},${r.Vencimento?.slice(0,4)},${parseInt(r.Vencimento?.slice(5,7))})">📄 Emitir ND</button></td>
+      </tr>`).join('');
+
+    el.innerHTML=`
+    <div style="background:#fff;border-radius:8px 8px 0 0;display:flex;border-bottom:1px solid var(--bdr)">${tabsHtml}</div>
+    <div class="card" style="border-radius:0 0 8px 8px;border-top:none;padding:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div style="font-size:11px;color:var(--txt2)">${rows.length} parcela(s) · Total: <strong>${fmtBR(total)}</strong></div>
+        <div style="display:flex;gap:6px">
+          <button class="btn-s btn-sm" id="btn-sel-all">Selecionar todas</button>
+          <button class="btn-p btn-sm" id="btn-emitir-sel" disabled>📄 Emitir NDs selecionadas</button>
+        </div>
+      </div>
+      ${rows.length?`<div style="overflow-x:auto"><table class="tbl">
+        <tr><th style="width:22px"><input type="checkbox" id="chk-all"></th><th style="width:105px">Contrato</th><th style="width:78px">Vencimento</th><th style="width:50px">Parcela</th><th>Veículo</th><th style="width:88px;text-align:right">Valor</th><th style="width:70px">Situação</th><th style="width:95px"></th></tr>
+        ${rowsHtml}
+        <tr style="background:var(--bg2)"><td colspan="5" style="text-align:right;font-weight:600;font-size:11px">Total</td><td style="text-align:right;font-weight:700">${fmtBR(total)}</td><td colspan="2"></td></tr>
+      </table></div>`:'<div class="empty"><p>Nenhuma parcela nesta categoria</p></div>'}
+    </div>`;
+
+    // Wire checkboxes
+    document.getElementById('chk-all')?.addEventListener('change',e=>{
+      document.querySelectorAll('.parc-chk').forEach(c=>{c.checked=e.target.checked;const id=parseInt(c.dataset.id);e.target.checked?selIds.add(id):selIds.delete(id);});
+      updateSelBar();
+    });
+    document.querySelectorAll('.parc-chk').forEach(c=>{
+      c.addEventListener('change',()=>{const id=parseInt(c.dataset.id);c.checked?selIds.add(id):selIds.delete(id);updateSelBar();});
+    });
+    document.getElementById('btn-sel-all')?.addEventListener('click',()=>{
+      document.querySelectorAll('.parc-chk').forEach(c=>{c.checked=true;selIds.add(parseInt(c.dataset.id));});updateSelBar();
+    });
+    document.getElementById('btn-emitir-sel')?.addEventListener('click',()=>{
+      const sel=rows.filter(r=>selIds.has(r.ID));
+      sel.forEach(r=>portalEmitirND(r.CA_ID,r.Vencimento?.slice(0,4),parseInt(r.Vencimento?.slice(5,7))));
+    });
+    // Re-bind tab buttons
+    document.querySelectorAll('.portal-tab').forEach(b=>b.addEventListener('click',()=>renderAba(b.dataset.aba)));
+  }
+
+  function updateSelBar(){
+    const btn=document.getElementById('btn-emitir-sel');
+    if(btn) btn.disabled=selIds.size===0;
+  }
+
+  window.portalParcelasRender=renderAba;
+  document.getElementById('topbar-right').innerHTML='';
+  await renderAba(abaAtiva);
+}
+
+function portalEmitirND(ca_id,ano,mes){
+  const token=localStorage.getItem('portal_token');
+  const a=document.createElement('a');
+  a.href=`/api/portal/nota_debito/${ca_id}/pdf?mes=${mes}&ano=${ano}`;
+  // Need to pass token — use fetch blob approach
+  fetch(a.href,{headers:{'X-Portal-Token':token}}).then(async r=>{
+    if(!r.ok){const e=await r.json();toast(e.error||'Erro ao gerar PDF','er');return;}
+    const blob=await r.blob();
+    const url=URL.createObjectURL(blob);
+    const aa=document.createElement('a');
+    aa.href=url;aa.download=`ND-${ca_id}-${mes.toString().padStart(2,'0')}-${ano}.pdf`;
+    document.body.appendChild(aa);aa.click();document.body.removeChild(aa);
+    URL.revokeObjectURL(url);
+  }).catch(e=>toast('Erro ao baixar PDF','er'));
+}
+
+// ── PORTAL: RELATÓRIO DE PAGAMENTOS ─────────────────────────────────────────
+async function portalRelatorioPage(){
+  const token=localStorage.getItem('portal_token');
+  const el=document.getElementById('content');
+  el.innerHTML=ld();
+
+  const hoje=new Date();
+  const maxMes=`${hoje.getMonth()===11?hoje.getFullYear()+1:hoje.getFullYear()}-${String(hoje.getMonth()===11?1:hoje.getMonth()+2).padStart(2,'0')}`;
+  const deDefault=`${hoje.getFullYear()}-01`;
+
+  document.getElementById('topbar-right').innerHTML=`
+    <button class="btn-p btn-sm" onclick="portalRelExport('pdf')">⬇ PDF</button>
+    <button class="btn-d btn-sm" onclick="portalRelExport('excel')">⬇ Excel</button>`;
+
+  async function render(de,ate,contrato,situacao){
+    const res=await fetch(`/api/portal/relatorio?de=${de}&ate=${ate}&contrato=${encodeURIComponent(contrato||'')}&situacao=${situacao}`,{headers:{'X-Portal-Token':token}}).then(r=>r.json()).catch(()=>({rows:[],contratos:[],total_pago:0,total_aberto:0}));
+    const rows=res.rows||[]; const contratos=res.contratos||[];
+    const cOpts=`<option value="">Todos</option>`+contratos.map(c=>`<option value="${c.NContratoAluguel}"${c.NContratoAluguel===contrato?' selected':''}>${c.NContratoAluguel}</option>`).join('');
+    const sitOpts=['pagas','pagas_abertas','abertas','todas'].map(s=>`<option value="${s}"${s===situacao?' selected':''}>${{pagas:'Somente pagas',pagas_abertas:'Pagas + Em aberto',abertas:'Somente em aberto',todas:'Todas'}[s]}</option>`).join('');
+
+    el.innerHTML=`
+    <div class="card" style="margin-bottom:10px">
+      <div class="sec-title">Filtros</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:10px;color:var(--txt3)">De</label>
+          <input type="month" id="rel-de" value="${de}" max="${maxMes}" class="fi" style="width:130px" onchange="portalRelAplicar()"></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:10px;color:var(--txt3)">Até</label>
+          <input type="month" id="rel-ate" value="${ate}" max="${maxMes}" class="fi" style="width:130px" onchange="portalRelAplicar()"></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:10px;color:var(--txt3)">Contrato</label>
+          <select id="rel-cont" class="fs" style="width:130px" onchange="portalRelAplicar()">${cOpts}</select></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:10px;color:var(--txt3)">Situação</label>
+          <select id="rel-sit" class="fs" style="width:145px" onchange="portalRelAplicar()">${sitOpts}</select></div>
+      </div>
+      <div style="margin-top:8px;font-size:9px;color:var(--txt3);background:var(--bg2);padding:5px 9px;border-radius:5px">
+        📅 Período máximo disponível: até <strong>${maxMes.replace('-','/')}</strong>
+      </div>
+    </div>
+    <div class="g3" style="margin-bottom:10px">
+      <div class="metric"><div class="metric-label">Total pago</div><div class="metric-val" style="color:var(--acc)">${fmtBR(res.total_pago)}</div><div class="metric-sub">${rows.filter(r=>r.Status==='Pago').length} parcelas quitadas</div></div>
+      <div class="metric"><div class="metric-label">Em aberto</div><div class="metric-val" style="color:var(--acc2)">${fmtBR(res.total_aberto)}</div><div class="metric-sub">${rows.filter(r=>r.Status!=='Pago').length} parcelas</div></div>
+      <div class="metric"><div class="metric-label">Total do período</div><div class="metric-val">${fmtBR(res.total_pago+res.total_aberto)}</div><div class="metric-sub">${rows.length} registros</div></div>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="padding:10px 12px;border-bottom:0.5px solid var(--bdr);font-size:9px;font-weight:700;color:var(--txt3);text-transform:uppercase">
+        Extrato — ${de.replace('-','/')} a ${ate.replace('-','/')}
+        <span style="float:right;font-weight:400">${rows.length} registro(s)</span>
+      </div>
+      ${rows.length?`<table class="tbl">
+        <tr>
+          <th style="width:105px">Contrato</th>
+          <th style="width:78px">Vencimento</th>
+          <th style="width:78px">Pagamento</th>
+          <th style="width:50px">Parcela</th>
+          <th>Veículo</th>
+          <th style="width:88px;text-align:right">Valor</th>
+          <th style="width:70px">Situação</th>
+        </tr>
+        ${rows.map(r=>`<tr>
+          <td style="font-weight:500">${r.NContratoAluguel}</td>
+          <td>${fmtD(r.Vencimento?.slice(0,10))}</td>
+          <td style="color:${r.Recebimento?'#065f46':'#991b1b'}">${r.Recebimento?fmtD(r.Recebimento?.slice(0,10)):'—'}</td>
+          <td>${r.Parcela}</td>
+          <td style="color:var(--txt2)">${r.Placa||'—'}</td>
+          <td style="text-align:right;font-weight:500">${fmtBR(r.Valor)}</td>
+          <td>${['Quitado','Recebido'].includes(r.Status)?'<span class="badge badge-ok">Paga</span>':r.Vencimento<new Date().toISOString().slice(0,10)?'<span class="badge badge-warn" style="background:#fee2e2;color:#991b1b">Vencida</span>':'<span class="badge badge-warn">Aberto</span>'}</td>
+        </tr>`).join('')}
+        <tr style="background:var(--bg2)">
+          <td colspan="5" style="text-align:right;font-weight:600">Total pago</td>
+          <td style="text-align:right;font-weight:700;color:var(--acc)">${fmtBR(res.total_pago)}</td>
+          <td></td>
+        </tr>
+      </table>`:'<div class="empty"><p>Nenhum registro encontrado para os filtros selecionados</p></div>'}
+    </div>`;
+
+    window._relData={rows,de,ate,contrato,situacao};
+  }
+
+  window.portalRelAplicar=()=>{
+    const de=document.getElementById('rel-de')?.value||deDefault;
+    const ate=document.getElementById('rel-ate')?.value||maxMes;
+    const cont=document.getElementById('rel-cont')?.value||'';
+    const sit=document.getElementById('rel-sit')?.value||'pagas';
+    render(de,ate,cont,sit);
+  };
+  window.portalRelExport=async(tipo)=>{
+    toast(`Exportação ${tipo.toUpperCase()} em desenvolvimento`,'ok');
+  };
+
+  await render(deDefault,maxMes,'','pagas');
+}
+document.querySelectorAll('.nav-item').forEach(n=>{
+  n.addEventListener('click',()=>{
+    if(n.classList.contains('locked')) return;
+    navigate(n.dataset.pg);
+  });
+});
+
+async function portalLogout(){
+  const token=localStorage.getItem('portal_token');
+  if(token) await fetch('/api/portal/logout',{method:'POST',headers:{'X-Portal-Token':token}});
+  localStorage.removeItem('portal_token');
+  localStorage.removeItem('portal_nome');
+  localStorage.removeItem('portal_cliente_id');
+  window.location.href='/manutencao/login';
+}
+
+(async()=>{
+  // Detecta modo portal
+  const urlParams=new URLSearchParams(window.location.search);
+  const token=localStorage.getItem('portal_token');
+  const isModoPortal = urlParams.get('modo')==='portal' || !!token;
+
+  if(isModoPortal){
+    // Validar token
+    if(!token){ window.location.href='/manutencao/login'; return; }
+    const me=await fetch('/api/portal/me',{headers:{'X-Portal-Token':token}});
+    if(!me.ok){ localStorage.removeItem('portal_token'); window.location.href='/manutencao/login'; return; }
+    const meD=await me.json();
+    // Ajustar topbar
+    document.getElementById('tg-back').style.display='none';
+    document.getElementById('tg-logout').style.display='';
+    document.getElementById('tg-portal-user').style.display='';
+    document.getElementById('tg-portal-user').textContent=meD.Nome||localStorage.getItem('portal_nome')||'';
+    document.getElementById('tg-brand').textContent='';
+    // Mostrar itens de menu do portal
+    document.getElementById('nav-portal-parcelas').style.display='';
+    document.getElementById('nav-portal-relatorio').style.display='';
+    // Bloquear itens de configuração
+    document.querySelectorAll('.nav-item[data-pg="catalogo-tipos"],.nav-item[data-pg="catalogo-pecas"],.nav-item[data-pg="catalogo-servicos"],.nav-item[data-pg="config-financeiro"],.nav-item[data-pg="custos"]').forEach(n=>{
+      n.classList.add('locked');
+      n.style.opacity='.3';
+      n.style.cursor='not-allowed';
+      n.title='Disponível apenas para o administrador';
+    });
+    // Banner no sidebar
+    const sbInfo=document.getElementById('sb-frota-info');
+    if(sbInfo){ sbInfo.textContent=meD.Nome+' — '+(meD.veiculos||[]).length+' veículos'; sbInfo.style.color='#00d994'; }
+  }
+
+  await loadBase();
+  navigate('dashboard');
+})();
+</script>
+</body>
+</html>
+
+<script>
+// ── CATÁLOGO DE PEÇAS ─────────────────────────────────────────────────────────
+async function catalogoTipos(){
+  document.getElementById('topbar-right').innerHTML=
+    `<button class="btn-p btn-sm" onclick="modalTipo()">+ Novo tipo</button>`;
+  document.getElementById('content').innerHTML=ld();
+
+  const [tipos, contas] = await Promise.all([
+    api('/tipos'),
+    fetch('/api/contas_contabil').then(r=>r.json()).catch(()=>[])
+  ]);
+  window._tiposLista = tipos||[];
+  window._tiposContas = contas||[];
+
+  const findCC = (id) => (contas||[]).find(c=>c.ID==id);
+
+  document.getElementById('content').innerHTML=`
+  <div style="background:#E6F1FB;border:0.5px solid #B5D4F4;border-radius:8px;padding:10px 14px;font-size:12px;color:#0C447C;margin-bottom:12px">
+    Cada tipo tem uma <strong>conta contábil de despesa</strong> vinculada. Ao concluir uma OS, o sistema usa automaticamente a conta do tipo selecionado. O centro de custo é preenchido pelo segmento do veículo.
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <table class="tbl">
+      <tr>
+        <th style="width:36px"></th>
+        <th>Tipo de OS / Despesa</th>
+        <th style="width:220px">Conta contábil (débito)</th>
+        <th style="width:80px;text-align:center">Gera OS</th>
+        <th style="width:80px;text-align:center">Gera C/P</th>
+        <th style="width:90px;text-align:center">Documento</th>
+        <th style="width:70px"></th>
+      </tr>
+      ${(tipos||[]).map(t=>{
+        const cc = findCC(t.IdContaContabilDespesa);
+        return `<tr>
+          <td><div style="width:10px;height:10px;border-radius:50%;background:${t.Cor||'#888'}"></div></td>
+          <td>
+            <strong>${t.Nome}</strong>
+            ${t.Descricao?`<div style="font-size:10px;color:var(--txt3)">${t.Descricao}</div>`:''}
+          </td>
+          <td style="font-size:11px">
+            ${cc?`<span style="font-family:monospace;color:var(--acc2)">${cc.IDGrupo||''}</span> — ${cc.ContaContabil}`:'<span style="color:var(--txt3)">— não mapeado —</span>'}
+          </td>
+          <td style="text-align:center">${t.GeraOS||t.GeraOS===undefined?'<span class="badge badge-ok">Sim</span>':'<span class="badge badge-gray">Não</span>'}</td>
+          <td style="text-align:center">${t.GeraCP||t.GeraCP===undefined?'<span class="badge badge-ok">Sim</span>':'<span class="badge badge-gray">Não</span>'}</td>
+          <td style="text-align:center">${t.EhDocumento?'<span class="badge badge-warn">Sim</span>':'<span style="color:var(--txt3);font-size:11px">—</span>'}</td>
+          <td><button class="btn btn-s btn-sm" onclick="modalTipo(${t.ID})">Editar</button></td>
+        </tr>`;
+      }).join('')}
+    </table>
+  </div>`;
+}
+
+async function modalTipo(id=null){
+  const tipos = window._tiposLista||[];
+  const contas = window._tiposContas||await fetch('/api/contas_contabil').then(r=>r.json()).catch(()=>[]);
+  const t = id ? tipos.find(x=>x.ID===id) : null;
+
+  const cOpts = '<option value="">— Não mapeado —</option>'+
+    contas.map(c=>`<option value="${c.ID}"${t&&t.IdContaContabilDespesa==c.ID?' selected':''}>${c.IDGrupo?c.IDGrupo+' — ':''}${c.ContaContabil}</option>`).join('');
+  const cOpts2 = '<option value="">— Não mapeado —</option>'+
+    contas.map(c=>`<option value="${c.ID}"${t&&t.IdContaContabilFornecedor==c.ID?' selected':''}>${c.IDGrupo?c.IDGrupo+' — ':''}${c.ContaContabil}</option>`).join('');
+
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <h2>${id?'Editar':'Novo'} tipo de OS</h2>
+      <button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="g2" style="margin-bottom:12px">
+        <div class="fgp">
+          <label class="fl">Nome *</label>
+          <input class="fi" id="tp-nome" value="${t?.Nome||''}" placeholder="Ex: IPVA, Corretiva…">
+        </div>
+        <div class="fgp">
+          <label class="fl">Cor</label>
+          <input class="fi" id="tp-cor" type="color" value="${t?.Cor||'#888780'}" style="padding:2px 4px;height:36px">
+        </div>
+        <div class="fgp ff">
+          <label class="fl">Descrição (opcional)</label>
+          <input class="fi" id="tp-desc" value="${t?.Descricao||''}" placeholder="Breve descrição do tipo">
+        </div>
+      </div>
+
+      <div style="border:0.5px solid var(--bdr);border-radius:8px;padding:12px;margin-bottom:12px">
+        <div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:10px">Mapeamento contábil</div>
+        <div class="fgp" style="margin-bottom:8px">
+          <label class="fl">Conta contábil — despesa (débito)</label>
+          <select class="fs" id="tp-cc-desp">${cOpts}</select>
+        </div>
+        <div class="fgp">
+          <label class="fl">Conta contábil — fornecedores a pagar (crédito)</label>
+          <select class="fs" id="tp-cc-forn">${cOpts2}</select>
+        </div>
+      </div>
+
+      <div style="border:0.5px solid var(--bdr);border-radius:8px;padding:12px;margin-bottom:12px">
+        <div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:10px">Comportamento</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer">
+            <input type="checkbox" id="tp-gera-os" ${!t||t.GeraOS||t.GeraOS===undefined?'checked':''}>
+            Gera ordem de serviço (OS)
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer">
+            <input type="checkbox" id="tp-gera-cp" ${!t||t.GeraCP||t.GeraCP===undefined?'checked':''}>
+            Gera conta a pagar (C/P) ao concluir
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer">
+            <input type="checkbox" id="tp-eh-doc" ${t?.EhDocumento?'checked':''}>
+            Lançado via Documentação (IPVA, Licenciamento — não abre OS)
+          </label>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        ${id?`<button class="btn btn-d btn-sm" style="margin-right:auto" onclick="deletarTipo(${id})">Excluir</button>`:''}
+        <button class="btn btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn btn-p" onclick="salvarTipo(${id||'null'})">💾 Salvar tipo</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+}
+
+async function salvarTipo(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('tp-nome')) return toast('Informe o nome do tipo','er');
+  const body={
+    Nome:gv('tp-nome'), Cor:gv('tp-cor'), Descricao:gv('tp-desc'),
+    IdContaContabilDespesa:parseInt(gv('tp-cc-desp'))||null,
+    IdContaContabilFornecedor:parseInt(gv('tp-cc-forn'))||null,
+    GeraOS:document.getElementById('tp-gera-os')?.checked?1:0,
+    GeraCP:document.getElementById('tp-gera-cp')?.checked?1:0,
+    EhDocumento:document.getElementById('tp-eh-doc')?.checked?1:0,
+  };
+  const r = id
+    ? await api(`/tipos/${id}`,{method:'PUT',body:JSON.stringify(body)})
+    : await api('/tipos',{method:'POST',body:JSON.stringify(body)});
+  if(r?.ok||r?.id){
+    document.querySelector('.modal-bg')?.remove();
+    toast('Tipo salvo!');
+    catalogoTipos();
+  } else toast('Erro ao salvar','er');
+}
+
+async function deletarTipo(id){
+  if(!confirm('Excluir este tipo? OSs existentes não serão afetadas.')) return;
+  await api(`/tipos/${id}`,{method:'DELETE'});
+  document.querySelector('.modal-bg')?.remove();
+  toast('Tipo excluído');catalogoTipos();
+}
+
+
+async function catalogoPecas(){
+  document.getElementById('topbar-right').innerHTML=
+    `<button class="btn-p btn-sm" onclick="modalPeca()">+ Nova peça</button>`;
+  async function render(q='',cat=''){
+    const rows=await api(`/manut/pecas?q=${encodeURIComponent(q)}&categoria=${encodeURIComponent(cat)}`)||[];
+    const cats=[...new Set(rows.map(r=>r.Categoria).filter(Boolean))].sort();
+    document.getElementById('content').innerHTML=`
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+      <input class="fi" id="pec-q" value="${q}" placeholder="Buscar descrição, SKU, marca…" style="width:240px"
+        onkeydown="if(event.key==='Enter')renderPecas(this.value,document.getElementById('pec-cat').value)">
+      <select class="fi" id="pec-cat" style="width:150px" onchange="renderPecas(document.getElementById('pec-q').value,this.value)">
+        <option value="">Todas as categorias</option>
+        ${cats.map(c=>`<option value="${c}"${c===cat?' selected':''}>${c}</option>`).join('')}
+      </select>
+      <button class="btn-s btn-sm" onclick="renderPecas(document.getElementById('pec-q').value,document.getElementById('pec-cat').value)">🔍</button>
+      <span style="font-size:11px;color:var(--txt3);margin-left:auto">${rows.length} peça(s)</span>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden">
+      ${rows.length?`<table class="tbl">
+        <tr><th style="width:90px">SKU</th><th>Descrição</th><th style="width:80px">Marca</th><th style="width:90px">Categoria</th><th style="width:80px">Qualidade</th><th style="width:60px">Unid.</th><th style="width:90px;text-align:right">Vl. ref.</th><th style="width:80px">Vida útil</th><th style="width:80px"></th></tr>
+        ${rows.map(p=>`<tr style="cursor:pointer" onclick="modalPeca(${p.ID})">
+          <td style="font-family:monospace;font-size:10px;color:var(--txt3)">${p.SKU||'—'}</td>
+          <td><strong>${p.Descricao}</strong>${p.RefFabricante?`<br><span style="font-size:10px;color:var(--txt3)">OEM: ${p.RefFabricante}</span>`:''}</td>
+          <td style="color:var(--txt2)">${p.Marca||'—'}</td>
+          <td><span class="badge badge-gray">${p.Categoria||'—'}</span></td>
+          <td>${p.Qualidade==='Original'?'<span class="badge" style="background:rgba(0,217,148,.15);color:#065f46">✅ Original</span>':p.Qualidade==='Paralelo'?'<span class="badge" style="background:rgba(26,140,255,.15);color:#1e40af">🔵 Paralelo</span>':p.Qualidade==='Remanufaturado'?'<span class="badge" style="background:rgba(249,168,37,.15);color:#92400e">🔄 Remanuf.</span>':'<span style="color:var(--txt3);font-size:10px">—</span>'}</td>
+          <td style="color:var(--txt3)">${p.Unidade||'UN'}</td>
+          <td style="text-align:right;font-weight:500">${p.ValorReferencia>0?fmtBR(p.ValorReferencia):'—'}</td>
+          <td style="color:var(--txt3)">${p.VidaUtilKm>0?fmtN(p.VidaUtilKm)+' km':'—'}</td>
+          <td><button class="btn-s btn-sm" onclick="event.stopPropagation();modalPeca(${p.ID})">Editar</button></td>
+        </tr>`).join('')}
+      </table>`:'<div class="empty"><div class="empty-icon">◧</div><p>Nenhuma peça cadastrada.</p><p>Clique em <strong>+ Nova peça</strong> para começar.</p></div>'}
+    </div>`;
+  }
+  window.renderPecas=render;
+  await render();
+}
+
+async function modalPeca(id=null){
+  const m=document.createElement('div');m.className='modal-bg';
+  const CATS=['Freios','Motor','Filtros','Lubrificantes','Elétrico','Suspensão','Transmissão','Carroceria','Pneus','Outros'];
+  const UNITS=['UN — unidade','JG — jogo','LT — litro','KG — quilograma','M — metro','CJ — conjunto','PAR'];
+  // Busca tipos e modelos de veículos cadastrados no sistema
+  let tiposVei=[], modelosVei=[];
+  try {
+    const veics = await fetch('/api/veiculos').then(r=>r.json());
+    tiposVei  = [...new Set(veics.map(v=>v.TipoVeiculo||'').filter(Boolean))].sort();
+    modelosVei= [...new Set(veics.map(v=>v.Modelo||'').filter(Boolean))].sort();
+  } catch(e){}
+  const tipoOpts = '<option value="">— Todos os tipos —</option>'+tiposVei.map(t=>`<option>${t}</option>`).join('');
+  const modOpts  = '<option value="">— Todos os modelos —</option>'+modelosVei.map(t=>`<option>${t}</option>`).join('');
+  m.innerHTML=`<div class="modal">
+    <div class="modal-header"><h2>${id?'Editar':'Nova'} peça</h2>
+      <button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div class="g2">
+        <div class="fgp ff"><label class="fl">Descrição completa *</label>
+          <input class="fi" id="pec-desc" placeholder="Ex: Pastilha de freio dianteira"></div>
+        <div class="fgp"><label class="fl">Código SKU</label>
+          <input class="fi" id="pec-sku" placeholder="PEC-001" style="font-family:monospace"></div>
+        <div class="fgp"><label class="fl">Ref. fabricante (OEM)</label>
+          <input class="fi" id="pec-oem" placeholder="Código original" style="font-family:monospace"></div>
+        <div class="fgp"><label class="fl">Marca / fabricante</label>
+          <input class="fi" id="pec-marca" placeholder="TRW, Bosch, SKF…"></div>
+        <div class="fgp"><label class="fl">Categoria</label>
+          <select class="fs" id="pec-cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
+        <div class="fgp"><label class="fl">Unidade de medida</label>
+          <select class="fs" id="pec-unid">${UNITS.map(u=>`<option value="${u.split(' ')[0]}">${u}</option>`).join('')}</select></div>
+        <div class="fgp"><label class="fl">Valor de referência (R$)</label>
+          <input class="fi" id="pec-vlr" type="number" step="0.01" value="0" placeholder="Preço médio de mercado"></div>
+        <div class="fgp"><label class="fl">Vida útil estimada (km)</label>
+          <input class="fi" id="pec-km" type="number" value="0" placeholder="0 = sem controle"></div>
+        <div class="fgp"><label class="fl">Compatibilidade — tipo</label>
+          <select class="fs" id="pec-compat">${tipoOpts}</select></div>
+        <div class="fgp"><label class="fl">Compatibilidade — modelos</label>
+          <select class="fs" id="pec-modelos">${modOpts}</select></div>
+        <div class="fgp"><label class="fl">Qualidade da peça</label>
+          <select class="fs" id="pec-qualidade">
+            <option value="">— Não informado —</option>
+            <option value="Original">✅ Original (OEM/Montadora)</option>
+            <option value="Paralelo">🔵 Paralelo (Aftermarket)</option>
+            <option value="Remanufaturado">🔄 Remanufaturado</option>
+          </select></div>
+        <div class="fgp ff"><label class="fl">Observações técnicas</label>
+          <input class="fi" id="pec-obs" placeholder="Ex: Aplicar em par, usar graxa nos pinos…"></div>
+      </div>
+      ${id?`<div class="card-blue" style="margin-top:10px;padding:10px 12px" id="pec-hist-wrap">
+        <div class="sec">Histórico de uso</div>
+        <div id="pec-hist-list" style="font-size:11px;color:var(--txt3)">Carregando…</div>
+      </div>`:''}
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        ${id?`<button class="btn-s" style="color:var(--danger);margin-right:auto" onclick="delPeca(${id})">Excluir</button>`:''}
+        <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn-p" onclick="salvarPeca(${id||'null'})">💾 Salvar</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+  if(id) api(`/manut/pecas/${id}`).then(p=>{
+    if(!p)return;
+    document.getElementById('pec-desc').value=p.Descricao||'';
+    document.getElementById('pec-sku').value=p.SKU||'';
+    document.getElementById('pec-oem').value=p.RefFabricante||'';
+    document.getElementById('pec-marca').value=p.Marca||'';
+    document.getElementById('pec-cat').value=p.Categoria||'';
+    document.getElementById('pec-unid').value=p.Unidade||'UN';
+    document.getElementById('pec-vlr').value=p.ValorReferencia||0;
+    document.getElementById('pec-km').value=p.VidaUtilKm||0;
+    // Preenche select com fallback: se a opção não existir, cria antes de selecionar
+    const setSelectVal = (elId, val) => {
+      const sel = document.getElementById(elId);
+      if(!sel || !val) return;
+      const exists = [...sel.options].some(o => o.value === val || o.text === val);
+      if(!exists) {
+        const opt = document.createElement('option');
+        opt.value = val; opt.text = val;
+        sel.appendChild(opt);
+      }
+      sel.value = val;
+    };
+    setSelectVal('pec-compat', p.Compatibilidade||'');
+    setSelectVal('pec-modelos', p.CompatibilidadeModelos||'');
+    setSelectVal('pec-qualidade', p.Qualidade||'');
+    document.getElementById('pec-obs').value=p.ObsTecnicas||'';
+    // Historico
+    const hl=document.getElementById('pec-hist-list');
+    if(hl){
+      const hist=p.historico||[];const met=p.metricas||{};
+      if(!hist.length){hl.innerHTML='Nenhum uso registrado ainda.';return;}
+      hl.innerHTML=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+        <div class="metric"><div class="metric-label">Usos</div><div class="metric-val">${met.usos||0}</div></div>
+        <div class="metric"><div class="metric-label">Preço médio</div><div class="metric-val" style="font-size:15px">${fmtBR(met.preco_medio||0)}</div></div>
+        <div class="metric"><div class="metric-label">Custo total</div><div class="metric-val" style="font-size:15px">${fmtBR(met.custo_total||0)}</div></div>
+      </div>
+      <table class="tbl"><tr><th>Data</th><th>Veículo</th><th>KM</th><th>Qtd</th><th style="text-align:right">Valor pago</th><th>OS</th></tr>
+      ${hist.slice(0,8).map(h=>`<tr>
+        <td>${fmtD(h.DataEntrada)}</td>
+        <td><strong>${h.Placa}</strong><br><span style="font-size:10px;color:var(--txt3)">${h.Modelo}</span></td>
+        <td style="font-size:11px">${h.KmAtual>0?fmtN(h.KmAtual)+' km':'—'}</td>
+        <td>${h.Quantidade} ${p.Unidade||'UN'}</td>
+        <td style="text-align:right;font-weight:500">${fmtBR(h.VlrUnitario)}</td>
+        <td style="color:var(--acc2)">${h.NumOS}</td>
+      </tr>`).join('')}
+      </table>`;
+    }
+  });
+}
+
+async function salvarPeca(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('pec-desc'))return toast('Informe a descrição','er');
+  const body={Descricao:gv('pec-desc'),SKU:gv('pec-sku'),RefFabricante:gv('pec-oem'),
+    Marca:gv('pec-marca'),Categoria:gv('pec-cat'),Unidade:gv('pec-unid'),
+    ValorReferencia:parseFloat(gv('pec-vlr')||0),VidaUtilKm:parseFloat(gv('pec-km')||0),
+    Compatibilidade:gv('pec-compat'),CompatibilidadeModelos:gv('pec-modelos'),
+    Qualidade:gv('pec-qualidade'),ObsTecnicas:gv('pec-obs')};
+  const res=id?await api(`/manut/pecas/${id}`,{method:'PUT',body:JSON.stringify(body)})
+              :await api('/manut/pecas',{method:'POST',body:JSON.stringify(body)});
+  if(res?.ok||res?.id){
+    _pecasCat=await api('/manut/pecas').catch(()=>[])||[];
+    catalogoPecas();
+    if(id){
+      // Edição: fecha o modal
+      document.querySelector('.modal-bg')?.remove();
+      toast('Peça atualizada!');
+    } else {
+      // Novo cadastro: limpa os campos e mantém modal aberto
+      toast('Peça salva! Cadastre a próxima ou clique em Fechar.');
+      ['pec-desc','pec-sku','pec-oem','pec-marca','pec-vlr','pec-km','pec-obs'].forEach(id=>{
+        const el=document.getElementById(id);
+        if(el) el.value = id==='pec-vlr'||id==='pec-km' ? '0' : '';
+      });
+      const _sel = id => { const e=document.getElementById(id); if(e) e.selectedIndex=0; };
+      _sel('pec-compat'); _sel('pec-modelos'); _sel('pec-qualidade');
+      document.getElementById('pec-desc')?.focus();
+      // Troca botão Salvar por Fechar visível
+      const footer = document.querySelector('.modal-bg .modal');
+      const existeFechar = footer?.querySelector('.btn-fechar-peca');
+      if(!existeFechar && footer){
+        const btnFechar = document.createElement('button');
+        btnFechar.className='btn-s btn-fechar-peca';
+        btnFechar.textContent='Fechar';
+        btnFechar.onclick=()=>document.querySelector('.modal-bg')?.remove();
+        footer.querySelector('div:last-child')?.prepend(btnFechar);
+      }
+    }
+  }else toast('Erro ao salvar','er');
+}
+
+async function delPeca(id){
+  if(!confirm('Excluir esta peça?'))return;
+  await api(`/manut/pecas/${id}`,{method:'DELETE'});
+  _pecasCat=await api('/manut/pecas').catch(()=>[])||[];
+  document.querySelector('.modal-bg')?.remove();
+  toast('Peça excluída');catalogoPecas();
+}
+
+// ── CATÁLOGO DE SERVIÇOS ──────────────────────────────────────────────────────
+async function catalogoServicos(){
+  document.getElementById('topbar-right').innerHTML=
+    `<button class="btn-p btn-sm" onclick="modalServico()">+ Novo serviço</button>`;
+  const rows=await api('/manut/servicos')||[];
+  document.getElementById('content').innerHTML=`
+  <div class="card" style="padding:0;overflow:hidden">
+    ${rows.length?`<table class="tbl">
+      <tr><th style="width:80px">Código</th><th>Nome</th><th style="width:90px">Categoria</th><th style="width:70px;text-align:center">Tempo</th><th style="width:90px;text-align:right">M.O. ref.</th><th style="width:100px">Peças kit</th><th style="width:80px">Checklist</th><th style="width:70px"></th></tr>
+      ${rows.map(s=>`<tr style="cursor:pointer" onclick="modalServico(${s.ID})">
+        <td style="font-family:monospace;font-size:10px;color:var(--txt3)">${s.Codigo||'—'}</td>
+        <td><strong>${s.Nome}</strong>${s.Descricao?`<br><span style="font-size:10px;color:var(--txt3)">${s.Descricao}</span>`:''}</td>
+        <td><span class="badge badge-gray">${s.Categoria||'—'}</span></td>
+        <td style="text-align:center;color:var(--txt2)">${s.TempoEstimadoH>0?s.TempoEstimadoH+'h':'—'}</td>
+        <td style="text-align:right;font-weight:500">${s.ValorMO>0?fmtBR(s.ValorMO):'—'}</td>
+        <td style="color:var(--txt3)">${(s.pecas_kit||[]).length?`${s.pecas_kit.length} peça(s)`:'—'}</td>
+        <td style="color:var(--txt3)">${(s.checklist_items||[]).length?`${s.checklist_items.length} itens`:'—'}</td>
+        <td><button class="btn-s btn-sm" onclick="event.stopPropagation();modalServico(${s.ID})">Editar</button></td>
+      </tr>`).join('')}
+    </table>`:'<div class="empty"><div class="empty-icon">◫</div><p>Nenhum serviço cadastrado.</p></div>'}
+  </div>`;
+}
+
+function modalServico(id=null){
+  const CATS=['Preventiva','Corretiva','Revisão de fábrica','Recall','Garantia','Sinistro','Geral'];
+  const pOpts=(_pecasCat||[]).map(p=>`<option value="${p.ID}">${p.Descricao} — ${p.Marca||''} (${p.SKU||''})</option>`).join('');
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal">
+    <div class="modal-header"><h2>${id?'Editar':'Novo'} serviço</h2>
+      <button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div class="g2">
+        <div class="fgp"><label class="fl">Código (SRV)</label>
+          <input class="fi" id="srv-cod" placeholder="SRV-001" style="font-family:monospace"></div>
+        <div class="fgp"><label class="fl">Categoria</label>
+          <select class="fs" id="srv-cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
+        <div class="fgp ff"><label class="fl">Nome do serviço *</label>
+          <input class="fi" id="srv-nome" placeholder="Ex: Troca de óleo + filtros"></div>
+        <div class="fgp ff"><label class="fl">Descrição / procedimento</label>
+          <input class="fi" id="srv-desc" placeholder="Resumo do procedimento técnico"></div>
+        <div class="fgp"><label class="fl">Tempo estimado (horas)</label>
+          <input class="fi" id="srv-tempo" type="number" step="0.5" value="0"></div>
+        <div class="fgp"><label class="fl">Valor M.O. referência (R$)</label>
+          <input class="fi" id="srv-mo" type="number" step="0.01" value="0"></div>
+        <div class="fgp"><label class="fl">Intervalo sugerido (km)</label>
+          <input class="fi" id="srv-km" type="number" value="0"></div>
+        <div class="fgp"><label class="fl">Compatibilidade</label>
+          <input class="fi" id="srv-compat" placeholder="Ex: Pickup — Hilux, SW4"></div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="sec" style="margin-bottom:6px">Kit de peças padrão</div>
+        <div style="display:flex;gap:6px;margin-bottom:8px">
+          <select class="fs" id="srv-pec-add" style="flex:1"><option value="">+ Selecionar peça do catálogo…</option>${pOpts}</select>
+          <button class="btn-s btn-sm" onclick="srvAddPeca()">Adicionar</button>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <table class="tbl" id="srv-kit-tbl">
+            <tr><th>Peça</th><th style="width:70px">Qtd</th><th style="width:100px;text-align:right">Vl. ref.</th><th style="width:40px"></th></tr>
+          </table>
+        </div>
+        <div style="text-align:right;font-size:11px;padding:6px 0;color:var(--txt3)" id="srv-kit-total">Kit: R$ 0,00 + M.O.: R$ 0,00 = Total: R$ 0,00</div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="sec" style="margin-bottom:6px">Checklist de verificação</div>
+        <div id="srv-checklist">
+          <div style="display:flex;gap:6px;margin-bottom:4px">
+            <input class="fi" placeholder="Item do checklist…" style="flex:1">
+            <button class="btn-s btn-sm" onclick="srvAddCheckItem(this)">+</button>
+          </div>
+        </div>
+        <button class="btn-s btn-sm" onclick="srvAddCheckRow()">+ Novo item</button>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+        ${id?`<button class="btn-s" style="color:var(--danger);margin-right:auto" onclick="delServico(${id})">Excluir</button>`:''}
+        <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn-p" onclick="salvarServico(${id||'null'})">💾 Salvar</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+  if(id)api(`/manut/servicos/${id}`).then(s=>{
+    if(!s)return;
+    document.getElementById('srv-cod').value=s.Codigo||'';
+    document.getElementById('srv-cat').value=s.Categoria||'';
+    document.getElementById('srv-nome').value=s.Nome||'';
+    document.getElementById('srv-desc').value=s.Descricao||'';
+    document.getElementById('srv-tempo').value=s.TempoEstimadoH||0;
+    document.getElementById('srv-mo').value=s.ValorMO||0;
+    document.getElementById('srv-km').value=s.IntervaloKm||0;
+    document.getElementById('srv-compat').value=s.Compatibilidade||'';
+    (s.pecas_kit||[]).forEach(k=>srvAddKitRow(k));
+    (s.checklist_items||[]).forEach(item=>{
+      const div=document.createElement('div');
+      div.style.cssText='display:flex;gap:6px;margin-bottom:4px';
+      div.innerHTML=`<input class="fi" value="${item}" style="flex:1"><button class="btn-s btn-sm" style="color:var(--danger)" onclick="this.closest('div').remove()">✕</button>`;
+      document.getElementById('srv-checklist').appendChild(div);
+    });
+    srvCalcTotal();
+  });
+}
+
+function srvAddCheckRow(){
+  const div=document.createElement('div');div.style.cssText='display:flex;gap:6px;margin-bottom:4px';
+  div.innerHTML=`<input class="fi" placeholder="Item do checklist…" style="flex:1"><button class="btn-s btn-sm" style="color:var(--danger)" onclick="this.closest('div').remove()">✕</button>`;
+  document.getElementById('srv-checklist').appendChild(div);
+}
+function srvAddCheckItem(btn){
+  const inp=btn.previousElementSibling;
+  if(!inp?.value.trim())return;
+  const div=document.createElement('div');div.style.cssText='display:flex;gap:6px;margin-bottom:4px';
+  div.innerHTML=`<input class="fi" value="${inp.value}" style="flex:1"><button class="btn-s btn-sm" style="color:var(--danger)" onclick="this.closest('div').remove()">✕</button>`;
+  document.getElementById('srv-checklist').insertBefore(div, btn.closest('div'));
+  inp.value='';
+}
+function srvAddPeca(){
+  const sel=document.getElementById('srv-pec-add');
+  const id=sel.value;if(!id)return;
+  const peca=(_pecasCat||[]).find(p=>String(p.ID)===String(id));
+  if(!peca)return;
+  srvAddKitRow({ID_Peca:peca.ID,PecaDescricao:peca.Descricao,SKU:peca.SKU,Unidade:peca.Unidade,ValorReferencia:peca.ValorReferencia,Quantidade:1});
+  sel.value='';
+}
+function srvAddKitRow(k){
+  const tbl=document.getElementById('srv-kit-tbl');if(!tbl)return;
+  const tr=document.createElement('tr');
+  tr.dataset.idpeca=k.ID_Peca;
+  tr.innerHTML=`
+    <td><strong>${k.PecaDescricao}</strong><br><span style="font-size:10px;color:var(--txt3)">${k.SKU||''} · ${k.Unidade||'UN'}</span></td>
+    <td><input type="number" step="0.01" value="${k.Quantidade||1}" min="0.01"
+      style="width:60px;height:28px;border:0.5px solid var(--bdr2);border-radius:5px;padding:0 6px;font-size:11px;background:var(--bg);color:var(--txt)"
+      oninput="srvCalcTotal()"></td>
+    <td style="text-align:right;font-size:11px">${fmtBR((k.Quantidade||1)*(k.ValorReferencia||0))}</td>
+    <td><button class="btn-s btn-sm" style="color:var(--danger)" onclick="this.closest('tr').remove();srvCalcTotal()">✕</button></td>`;
+  tbl.appendChild(tr);srvCalcTotal();
+}
+function srvCalcTotal(){
+  let kit=0;
+  document.querySelectorAll('#srv-kit-tbl tr[data-idpeca]').forEach(tr=>{
+    const inp=tr.querySelector('input[type=number]');
+    const vlrTd=tr.querySelectorAll('td')[2];
+    const peca=(_pecasCat||[]).find(p=>String(p.ID)===String(tr.dataset.idpeca));
+    if(inp&&peca){const sub=(parseFloat(inp.value)||0)*(peca.ValorReferencia||0);kit+=sub;if(vlrTd)vlrTd.textContent=fmtBR(sub);}
+  });
+  const mo=parseFloat(document.getElementById('srv-mo')?.value||0);
+  const el=document.getElementById('srv-kit-total');
+  if(el)el.textContent=`Kit: ${fmtBR(kit)} + M.O.: ${fmtBR(mo)} = Total: ${fmtBR(kit+mo)}`;
+}
+
+async function salvarServico(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('srv-nome'))return toast('Informe o nome','er');
+  const kit=[...document.querySelectorAll('#srv-kit-tbl tr[data-idpeca]')].map(tr=>{
+    const peca=(_pecasCat||[]).find(p=>String(p.ID)===String(tr.dataset.idpeca));
+    return{ID_Peca:parseInt(tr.dataset.idpeca),Quantidade:parseFloat(tr.querySelector('input')?.value||1),ValorReferencia:peca?.ValorReferencia||0};
+  });
+  const checklist=[...document.querySelectorAll('#srv-checklist input')].map(i=>i.value.trim()).filter(Boolean);
+  const body={Codigo:gv('srv-cod'),Nome:gv('srv-nome'),Categoria:gv('srv-cat'),
+    Descricao:gv('srv-desc'),TempoEstimadoH:parseFloat(gv('srv-tempo')||0),
+    ValorMO:parseFloat(gv('srv-mo')||0),IntervaloKm:parseFloat(gv('srv-km')||0),
+    Compatibilidade:gv('srv-compat'),pecas_kit:kit,checklist_items:checklist};
+  const res=id?await api(`/manut/servicos/${id}`,{method:'PUT',body:JSON.stringify(body)})
+              :await api('/manut/servicos',{method:'POST',body:JSON.stringify(body)});
+  if(res?.ok||res?.id){
+    document.querySelector('.modal-bg')?.remove();
+    _servicosCat=await api('/manut/servicos').catch(()=>[])||[];
+    toast('Serviço salvo!');catalogoServicos();
+  }else toast('Erro ao salvar','er');
+}
+
+async function delServico(id){
+  if(!confirm('Excluir este serviço?'))return;
+  await api(`/manut/servicos/${id}`,{method:'DELETE'});
+  _servicosCat=await api('/manut/servicos').catch(()=>[])||[];
+  document.querySelector('.modal-bg')?.remove();
+  toast('Serviço excluído');catalogoServicos();
+}
+</script>
+
+<script>
+// ── CONFIGURAÇÃO FINANCEIRA ────────────────────────────────────────────────────
+async function configFinanceiro(){
+  document.getElementById('topbar-right').innerHTML=`
+    <button class="btn-p btn-sm" onclick="modalConfigFinanceiro()">+ Nova regra</button>`;
+  document.getElementById('content').innerHTML=ld();
+
+  const [segs, tipos, cfgs, portadores_r, contas_r] = await Promise.all([
+    fetch('/api/segmentos').then(r=>r.json()).catch(()=>[]),
+    api('/tipos'),
+    api('/config_financeiro'),
+    fetch('/api/portadores').then(r=>r.json()).catch(()=>[]),
+    fetch('/api/contas_contabil').then(r=>r.json()).catch(()=>[]),
+  ]);
+
+  const cfgMap = {};
+  (cfgs||[]).forEach(c=>{
+    const key = c.SegmentoNome + '|' + (c.ID_TipoManut||'*');
+    cfgMap[key] = c;
+  });
+
+  const allSegs = [...new Set((segs||[]).map(s=>s.Nome).filter(Boolean))].sort();
+
+  document.getElementById('content').innerHTML = `
+  <div class="card-blue" style="margin-bottom:14px;padding:10px 14px">
+    <div style="font-size:12px;color:var(--info-txt)">
+      <strong>Opção C:</strong> O segmento define o padrão. O tipo de manutenção pode sobrescrever.
+      Sem regra cadastrada = gera C/P por padrão.
+    </div>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <table class="tbl">
+      <tr>
+        <th style="width:150px">Segmento</th>
+        <th style="width:130px">Tipo (exceção)</th>
+        <th style="width:90px;text-align:center">Gera C/P</th>
+        <th style="width:90px;text-align:center">Baixa caixa</th>
+        <th style="width:70px;text-align:center">Venc. (d)</th>
+        <th>Portador padrão</th>
+        <th style="width:70px"></th>
+      </tr>
+      ${(cfgs||[]).length ? (cfgs||[]).map(c=>{
+        const port = (portadores_r||[]).find(p=>p.ID==c.IdPortador);
+        return `<tr>
+          <td><strong>${c.SegmentoNome||'—'}</strong></td>
+          <td>${c.TipoNome?`<span class="badge badge-gray">${c.TipoNome}</span>`:'<span style="color:var(--txt3);font-size:11px">Padrão do segmento</span>'}</td>
+          <td style="text-align:center">${c.GeraContaPagar?'<span class="badge badge-ok">Sim</span>':'<span class="badge badge-danger">Não</span>'}</td>
+          <td style="text-align:center">${c.BaixaCaixa?'<span class="badge badge-ok">Sim</span>':'<span class="badge badge-gray">Não</span>'}</td>
+          <td style="text-align:center">${c.VencimentoDias||30}d</td>
+          <td style="color:var(--txt2);font-size:11px">${port?port.Portador:'—'}</td>
+          <td>
+            <button class="btn-s btn-sm" onclick="modalConfigFinanceiro(${c.ID})">Editar</button>
+          </td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--txt3)">Nenhuma regra cadastrada — todas as OS geram C/P por padrão.</td></tr>`}
+    </table>
+  </div>`;
+
+  window._cfgFinSegs      = allSegs;
+  window._cfgFinTipos     = tipos||[];
+  window._cfgFinPortadores= portadores_r||[];
+  window._cfgFinContas    = contas_r||[];
+  window._cfgFinList      = cfgs||[];
+}
+
+function modalConfigFinanceiro(id=null){
+  const segs  = window._cfgFinSegs||[];
+  const tipos = window._cfgFinTipos||[];
+  const ports = window._cfgFinPortadores||[];
+  const contas= window._cfgFinContas||[];
+  const exist = id ? (window._cfgFinList||[]).find(c=>c.ID==id) : null;
+
+  const sOpts = segs.map(s=>`<option value="${s}"${exist&&exist.SegmentoNome===s?' selected':''}>${s}</option>`).join('');
+  const tOpts = tipos.map(t=>`<option value="${t.ID}"${exist&&exist.ID_TipoManut==t.ID?' selected':''}>${t.Nome}</option>`).join('');
+  const pOpts = ports.map(p=>`<option value="${p.ID}"${exist&&exist.IdPortador==p.ID?' selected':''}>${p.Portador}</option>`).join('');
+  const cOpts = contas.map(c=>`<option value="${c.ID}"${exist&&exist.IdContaContabilDespesa==c.ID?' selected':''}>${c.ContaContabil}</option>`).join('');
+  const cOpts2= contas.map(c=>`<option value="${c.ID}"${exist&&exist.IdContaContabilFornecedor==c.ID?' selected':''}>${c.ContaContabil}</option>`).join('');
+
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <h2>${id?'Editar':'Nova'} regra financeira</h2>
+      <button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="g2">
+        <div class="fgp"><label class="fl">Segmento *</label>
+          <select class="fs" id="cf-seg"><option value="">— Selecione —</option>${sOpts}</select></div>
+        <div class="fgp"><label class="fl">Tipo de manutenção (exceção)</label>
+          <select class="fs" id="cf-tipo">
+            <option value="">Padrão do segmento (todos os tipos)</option>${tOpts}
+          </select>
+          <div style="font-size:10px;color:var(--txt3);margin-top:3px">Deixe vazio para ser a regra padrão do segmento</div>
+        </div>
+      </div>
+
+      <div style="border:0.5px solid var(--bdr);border-radius:8px;padding:12px;margin-bottom:10px">
+        <div class="sec" style="margin-bottom:10px">Comportamento financeiro</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div>
+            <div style="font-size:12px;font-weight:500">Gerar conta a pagar ao concluir OS</div>
+            <div style="font-size:10px;color:var(--txt3);margin-top:2px">Cria lançamento em Contas a Pagar automaticamente</div>
+          </div>
+          <label style="position:relative;width:38px;height:20px;flex-shrink:0">
+            <input type="checkbox" id="cf-gera" ${!exist||exist.GeraContaPagar?'checked':''} style="opacity:0;width:0;height:0">
+            <span id="cf-gera-sl" style="position:absolute;cursor:pointer;inset:0;background:${!exist||exist.GeraContaPagar?'#00d994':'var(--bdr2)'};border-radius:20px;transition:.3s"></span>
+            <span id="cf-gera-th" style="position:absolute;content:'';height:14px;width:14px;left:${!exist||exist.GeraContaPagar?'21':'3'}px;bottom:3px;background:#fff;border-radius:50%;transition:.3s"></span>
+          </label>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div>
+            <div style="font-size:12px;font-weight:500">Baixar no caixa/banco ao pagar</div>
+            <div style="font-size:10px;color:var(--txt3);margin-top:2px">Lança em Mov. Caixa ao quitar o C/P</div>
+          </div>
+          <label style="position:relative;width:38px;height:20px;flex-shrink:0">
+            <input type="checkbox" id="cf-baixa" ${!exist||exist.BaixaCaixa?'checked':''} style="opacity:0;width:0;height:0">
+            <span id="cf-baixa-sl" style="position:absolute;cursor:pointer;inset:0;background:${!exist||exist.BaixaCaixa?'#00d994':'var(--bdr2)'};border-radius:20px;transition:.3s"></span>
+            <span id="cf-baixa-th" style="position:absolute;content:'';height:14px;width:14px;left:${!exist||exist.BaixaCaixa?'21':'3'}px;bottom:3px;background:#fff;border-radius:50%;transition:.3s"></span>
+          </label>
+        </div>
+        <div class="fgp" style="margin-bottom:0"><label class="fl">Vencimento padrão (dias após conclusão)</label>
+          <input class="fi" id="cf-dias" type="number" value="${exist?exist.VencimentoDias:30}" style="width:100px"></div>
+      </div>
+
+      <div class="g2">
+        <div class="fgp"><label class="fl">Portador padrão (caixa/banco)</label>
+          <select class="fs" id="cf-port"><option value="">— Selecione —</option>${pOpts}</select></div>
+        <div class="fgp"><label class="fl">Conta contábil — despesa manutenção</label>
+          <select class="fs" id="cf-cc-desp"><option value="">— Selecione —</option>${cOpts}</select></div>
+        <div class="fgp ff"><label class="fl">Conta contábil — fornecedores a pagar</label>
+          <select class="fs" id="cf-cc-forn"><option value="">— Selecione —</option>${cOpts2}</select></div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+        ${id?`<button class="btn-s" style="color:var(--danger);margin-right:auto" onclick="delConfigFin(${id})">Excluir regra</button>`:''}
+        <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn-p" onclick="salvarConfigFin(${id||'null'})">💾 Salvar regra</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+
+  // Toggle visual
+  ['gera','baixa'].forEach(k=>{
+    const inp=document.getElementById(`cf-${k}`);
+    const sl=document.getElementById(`cf-${k}-sl`);
+    const th=document.getElementById(`cf-${k}-th`);
+    if(!inp)return;
+    inp.addEventListener('change',()=>{
+      sl.style.background=inp.checked?'#00d994':'var(--bdr2)';
+      th.style.left=inp.checked?'21px':'3px';
+    });
+  });
+}
+
+async function salvarConfigFin(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('cf-seg'))return toast('Selecione o segmento','er');
+  const body={
+    SegmentoNome:gv('cf-seg'),
+    ID_TipoManut:parseInt(gv('cf-tipo'))||null,
+    GeraContaPagar:document.getElementById('cf-gera')?.checked?1:0,
+    BaixaCaixa:document.getElementById('cf-baixa')?.checked?1:0,
+    VencimentoDias:parseInt(gv('cf-dias')||30),
+    IdPortador:parseInt(gv('cf-port'))||null,
+    IdContaContabilDespesa:parseInt(gv('cf-cc-desp'))||null,
+    IdContaContabilFornecedor:parseInt(gv('cf-cc-forn'))||null,
+  };
+  const res=id
+    ? await api(`/config_financeiro/${id}`,{method:'PUT',body:JSON.stringify(body)})
+    : await api('/config_financeiro',{method:'POST',body:JSON.stringify(body)});
+  if(res?.ok||res?.id||res?.updated){
+    document.querySelector('.modal-bg')?.remove();
+    toast('Regra salva!');configFinanceiro();
+  } else toast('Erro ao salvar','er');
+}
+
+async function delConfigFin(id){
+  if(!confirm('Excluir esta regra?'))return;
+  await api(`/config_financeiro/${id}`,{method:'DELETE'});
+  document.querySelector('.modal-bg')?.remove();
+  toast('Regra excluída');configFinanceiro();
+}
+
+// ── Modal de conclusão com preview financeiro ─────────────────────────────────
+// ── Estado do modal de conclusão ──────────────────────────────────────────────
+let _concOS = { id:null, preview:null, ports:[], step:1, modoNF:'unica', nfs:[] };
+
+async function modalConcluirOS(id){
+  _concOS = { id, preview:null, ports:[], step:1, modoNF:'unica', nfs:[] };
+  const preview = await api(`/ordens/${id}/preview_financeiro`);
+  if(!preview) return toast('Erro ao carregar dados','er');
+  _concOS.preview = preview;
+  _concOS.ports = window._cfgFinPortadores || await fetch('/api/portadores').then(r=>r.json()).catch(()=>[]);
+  // Inicializa NFs padrão
+  const venc30 = preview.VencimentoCP || hoje();
+  _concOS.nfs = [{
+    Tipo:'Unica', NumNF:'', DataEmissao:hoje(),
+    Valor:preview.CustoTotal, VencimentoCP:venc30,
+    IdPortador:(_concOS.ports[0]?.ID||''), _arquivo:null, _nome:''
+  }];
+  _concRenderModal();
+}
+
+function _concRenderModal(){
+  document.querySelector('.modal-bg-conc')?.remove();
+  const m = document.createElement('div');
+  m.className = 'modal-bg modal-bg-conc';
+  m.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto';
+  m.innerHTML = `<div class="modal" style="max-width:560px;width:100%;margin-top:20px">
+    <div class="modal-header" style="padding:12px 16px">
+      <div>
+        <h2 style="font-size:14px">Concluir OS — ${_concOS.preview.NumOS}</h2>
+        <div style="font-size:11px;color:var(--txt3);margin-top:2px">
+          ${_concOS.preview.Placa||''}  ·  Total: <strong>${fmtBR(_concOS.preview.CustoTotal)}</strong>
+        </div>
+      </div>
+      <button class="close-btn" onclick="document.querySelector('.modal-bg-conc')?.remove()">✕</button>
+    </div>
+    ${_concStepIndicator()}
+    <div class="modal-body" style="padding:14px 16px">
+      ${_concOS.step===1 ? _concStep1() : _concOS.step===2 ? _concStep2() : _concStep3()}
+    </div>
+  </div>`;
+  document.body.appendChild(m);
+}
+
+function _concStepIndicator(){
+  const steps = ['Notas fiscais','Contas a pagar','Confirmar'];
+  return `<div style="display:flex;align-items:center;padding:10px 16px;border-bottom:0.5px solid var(--bdr);gap:0">
+    ${steps.map((s,i)=>{
+      const n=i+1, cur=_concOS.step;
+      const cls = cur===n?'background:#1D9E75;color:#fff':cur>n?'background:#E1F5EE;color:#0F6E56':'background:var(--bg2);color:var(--txt3)';
+      const tc  = cur>n?'color:var(--acc)':cur===n?'color:var(--txt)':'color:var(--txt3)';
+      return `${i>0?`<div style="height:0.5px;flex:1;background:var(--bdr)"></div>`:''}
+      <div style="display:flex;align-items:center;gap:6px">
+        <div style="width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;${cls};flex-shrink:0">${cur>n?'✓':n}</div>
+        <span style="font-size:11px;${tc}">${s}</span>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function _concStep1(){
+  const p = _concOS.preview;
+  const pOpts = _concOS.ports.map(pt=>`<option value="${pt.ID}">${pt.Portador}</option>`).join('');
+  const modoUnica = _concOS.modoNF==='unica';
+
+  const nfBlock = (nf, idx) => {
+    const isSrv = nf.Tipo==='Servicos', isPec = nf.Tipo==='Pecas';
+    const label = modoUnica ? 'Nota Fiscal' : isSrv ? 'NF — Serviços' : 'NF — Peças';
+    const vlrRef = modoUnica ? p.CustoTotal : isSrv ? p.CustoMaoObra : p.CustoPecas;
+    return `<div style="border:0.5px solid var(--bdr2);border-radius:8px;overflow:hidden;margin-bottom:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg);border-bottom:0.5px solid var(--bdr)">
+        <span style="font-size:12px;font-weight:600">${label}</span>
+        <span style="font-size:11px;color:var(--acc2)">${fmtBR(vlrRef)}</span>
+      </div>
+      <div style="padding:12px">
+        <div class="g3" style="margin-bottom:10px">
+          <div class="fgp">
+            <label class="fl">N° da NF</label>
+            <input class="fi" style="font-family:monospace" placeholder="000001" value="${nf.NumNF}"
+              onchange="_concOS.nfs[${idx}].NumNF=this.value">
+          </div>
+          <div class="fgp">
+            <label class="fl">Data emissão</label>
+            <input class="fi" type="date" value="${nf.DataEmissao}"
+              onchange="_concOS.nfs[${idx}].DataEmissao=this.value">
+          </div>
+          <div class="fgp">
+            <label class="fl">Valor (R$)</label>
+            <input class="fi" type="number" step="0.01" value="${vlrRef.toFixed(2)}"
+              onchange="_concOS.nfs[${idx}].Valor=parseFloat(this.value)||0">
+          </div>
+        </div>
+        <div style="border:1.5px dashed var(--bdr2);border-radius:7px;padding:10px;text-align:center;cursor:pointer;font-size:12px;${nf._nome?'border-color:#1D9E75;background:rgba(0,217,148,.07);color:#0F6E56':'color:var(--txt3)'}"
+          onclick="_concEscolherPDF(${idx})">
+          ${nf._nome ? `✓ ${nf._nome} &nbsp;<span style="font-size:10px;opacity:.7">clique para substituir</span>` : '📎 Clique para anexar PDF da NF (opcional)'}
+        </div>
+        <input type="file" id="pdf-input-${idx}" accept=".pdf" style="display:none"
+          onchange="_concCarregarPDF(event,${idx})">
+      </div>
+    </div>`;
+  };
+
+  return `
+    <div class="g2" style="margin-bottom:12px">
+      <div class="fgp">
+        <label class="fl">Data de conclusão</label>
+        <input class="fi" type="date" id="conc-data" value="${hoje()}">
+      </div>
+    </div>
+    <div style="margin-bottom:12px">
+      <label class="fl" style="margin-bottom:6px">Modo de notas fiscais</label>
+      <div style="display:flex;gap:8px">
+        <button onclick="_concSetModo('unica')" style="flex:1;padding:7px;border:0.5px solid var(--bdr2);border-radius:7px;font-size:12px;cursor:pointer;${modoUnica?'border-color:#1D9E75;background:rgba(0,217,148,.08);color:#0F6E56;font-weight:500':'background:var(--bg);color:var(--txt2)'}">
+          Uma NF para tudo
+        </button>
+        <button onclick="_concSetModo('separada')" style="flex:1;padding:7px;border:0.5px solid var(--bdr2);border-radius:7px;font-size:12px;cursor:pointer;${!modoUnica?'border-color:#1D9E75;background:rgba(0,217,148,.08);color:#0F6E56;font-weight:500':'background:var(--bg);color:var(--txt2)'}">
+          NF separada: serviços + peças
+        </button>
+      </div>
+    </div>
+    ${_concOS.nfs.map((nf,i) => nfBlock(nf,i)).join('')}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px">
+      <button class="btn-s" onclick="document.querySelector('.modal-bg-conc')?.remove()">Cancelar</button>
+      <button class="btn-p" onclick="_concProximo()">Próximo — Contas a pagar →</button>
+    </div>`;
+}
+
+function _concStep2(){
+  const pOpts = _concOS.ports.map(pt=>`<option value="${pt.ID}">${pt.Portador}</option>`).join('');
+  const rows = _concOS.nfs.map((nf,i) => {
+    const label = nf.Tipo==='Servicos' ? 'Serviços' : nf.Tipo==='Pecas' ? 'Peças' : 'Serviços + Peças';
+    return `<div style="border:0.5px solid var(--bdr2);border-radius:8px;padding:12px;margin-bottom:10px">
+      <div style="font-size:12px;font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between">
+        <span>Conta a Pagar — ${label}</span>
+        <span style="color:var(--acc2)">${fmtBR(nf.Valor||0)}</span>
+      </div>
+      <div class="g2">
+        <div class="fgp ff" style="font-size:11px;color:var(--txt3);padding:5px 8px;background:var(--bg2);border-radius:5px">
+          📄 NF ${nf.NumNF||'s/n'} &nbsp;·&nbsp; ${_concOS.preview.Placa||'—'} &nbsp;·&nbsp; ${_concOS.preview.NumOS}
+        </div>
+        <div class="fgp">
+          <label class="fl">Vencimento</label>
+          <input class="fi" type="date" value="${nf.VencimentoCP}"
+            onchange="_concOS.nfs[${i}].VencimentoCP=this.value">
+        </div>
+        <div class="fgp">
+          <label class="fl">Portador</label>
+          <select class="fs" onchange="_concOS.nfs[${i}].IdPortador=this.value">
+            <option value="">— Selecione —</option>${pOpts}
+          </select>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  return `${rows}
+    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:4px">
+      <button class="btn-s" onclick="_concOS.step=1;_concRenderModal()">← Voltar</button>
+      <button class="btn-p" onclick="_concOS.step=3;_concRenderModal()">Próximo — Confirmar →</button>
+    </div>`;
+}
+
+function _concStep3(){
+  const total = _concOS.nfs.reduce((s,n)=>s+(n.Valor||0),0);
+  const rows = _concOS.nfs.map(nf=>`
+    <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:0.5px solid var(--bdr);font-size:12px">
+      <div>
+        <span style="font-weight:500">${nf.Tipo==='Servicos'?'Serviços':nf.Tipo==='Pecas'?'Peças':'Serviços+Peças'}</span>
+        <span style="color:var(--txt3);margin-left:8px">NF ${nf.NumNF||'s/n'} · Venc: ${fmtD(nf.VencimentoCP)}</span>
+        ${nf._nome?`<span style="color:var(--acc);font-size:10px;margin-left:6px">📎 ${nf._nome}</span>`:''}
+      </div>
+      <strong>${fmtBR(nf.Valor)}</strong>
+    </div>`).join('');
+
+  return `<div style="background:var(--bg2);border-radius:8px;padding:12px 14px;margin-bottom:14px">
+      <div style="font-size:12px;font-weight:600;margin-bottom:10px">Resumo do fechamento</div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px">
+        <span style="color:var(--txt2)">OS</span><strong>${_concOS.preview.NumOS}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px">
+        <span style="color:var(--txt2)">Veículo</span><strong>${_concOS.preview.Placa||'—'}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px">
+        <span style="color:var(--txt2)">Data de conclusão</span>
+        <strong>${fmtD(document.getElementById('conc-data')?.value||hoje())}</strong>
+      </div>
+      <div style="border-top:0.5px solid var(--bdr);padding-top:8px">${rows}</div>
+      <div style="display:flex;justify-content:space-between;padding-top:8px;font-size:13px;font-weight:700">
+        <span>Total contas a pagar</span><span style="color:var(--acc2)">${fmtBR(total)}</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:space-between">
+      <button class="btn-s" onclick="_concOS.step=2;_concRenderModal()">← Voltar</button>
+      <button class="btn-p" style="background:#0F6E56;border-color:#0F6E56" onclick="_concFinalizar()">✅ Concluir OS e lançar</button>
+    </div>`;
+}
+
+function _concSetModo(modo){
+  _concOS.modoNF = modo;
+  const p = _concOS.preview;
+  const venc = _concOS.nfs[0]?.VencimentoCP || p.VencimentoCP;
+  if(modo==='unica'){
+    _concOS.nfs = [{Tipo:'Unica',NumNF:'',DataEmissao:hoje(),Valor:p.CustoTotal,VencimentoCP:venc,IdPortador:'',_arquivo:null,_nome:''}];
+  } else {
+    _concOS.nfs = [
+      {Tipo:'Servicos',NumNF:'',DataEmissao:hoje(),Valor:p.CustoMaoObra,VencimentoCP:venc,IdPortador:'',_arquivo:null,_nome:''},
+      {Tipo:'Pecas',   NumNF:'',DataEmissao:hoje(),Valor:p.CustoPecas,  VencimentoCP:venc,IdPortador:'',_arquivo:null,_nome:''},
+    ];
+  }
+  _concRenderModal();
+}
+
+function _concProximo(){
+  const dt = document.getElementById('conc-data')?.value||hoje();
+  // Coletar valores editados dos inputs antes de avançar
+  _concOS.nfs.forEach((nf,i)=>{
+    const numEl = document.querySelectorAll('.modal-bg-conc input[placeholder="000001"]')[i];
+    if(numEl) nf.NumNF = numEl.value;
+    const vlrEl = document.querySelectorAll('.modal-bg-conc input[type=number]')[i];
+    if(vlrEl) nf.Valor = parseFloat(vlrEl.value)||nf.Valor;
+  });
+  _concOS._dtConc = dt;
+  _concOS.step = 2;
+  _concRenderModal();
+}
+
+function _concEscolherPDF(idx){
+  document.getElementById('pdf-input-'+idx)?.click();
+}
+
+function _concCarregarPDF(e, idx){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    _concOS.nfs[idx]._arquivo = ev.target.result.split(',')[1];
+    _concOS.nfs[idx]._nome   = file.name;
+    _concRenderModal();
+  };
+  reader.readAsDataURL(file);
+}
+
+async function _concFinalizar(){
+  const btn = document.querySelector('.modal-bg-conc .btn-p:last-child');
+  if(btn){btn.disabled=true;btn.textContent='⟳ Processando...';}
+  const dtConc = _concOS._dtConc || document.getElementById('conc-data')?.value || hoje();
+  const r = await api(`/ordens/${_concOS.id}/concluir`,{
+    method:'POST',
+    body: JSON.stringify({
+      DataConclusao: dtConc,
+      nfs: _concOS.nfs.map(nf=>({
+        Tipo:nf.Tipo, NumNF:nf.NumNF, DataEmissao:nf.DataEmissao,
+        Valor:nf.Valor, VencimentoCP:nf.VencimentoCP, IdPortador:nf.IdPortador,
+      }))
+    })
+  });
+  if(!r?.ok){toast('Erro ao concluir OS','er');if(btn){btn.disabled=false;btn.textContent='✅ Concluir OS e lançar';}return;}
+  // Upload PDFs
+  if(r.cp_ids){
+    const nfsComPDF = _concOS.nfs.filter(nf=>nf._arquivo);
+    const nfList = await api(`/ordens/${_concOS.id}/nfs`).catch(()=>[]);
+    for(let i=0;i<nfsComPDF.length;i++){
+      const nf = nfsComPDF[i];
+      const nfRec = nfList[i];
+      if(nfRec?.ID){
+        await api(`/nfs/${nfRec.ID}/upload`,{method:'POST',body:JSON.stringify({dados:nf._arquivo,nome:nf._nome})}).catch(()=>{});
+      }
+    }
+  }
+  document.querySelector('.modal-bg-conc')?.remove();
+  toast(`✅ OS concluída! ${r.cp_gerados} conta(s) a pagar gerada(s).`);
+  osLista();
+}
+
+async function confirmarConclusao(id){
+  // Mantido por compatibilidade — redireciona para novo modal
+  modalConcluirOS(id);
+}
+
+// ── Modal pagar OS ────────────────────────────────────────────────────────────
+async function modalPagarOS(id, valor, numOS){
+  const ports = window._cfgFinPortadores || await fetch('/api/portadores').then(r=>r.json()).catch(()=>[]);
+  const pOpts = ports.map(p=>`<option value="${p.ID}">${p.Portador}</option>`).join('');
+
+  const m=document.createElement('div');m.className='modal-bg';
+  m.innerHTML=`<div class="modal" style="max-width:420px">
+    <div class="modal-header"><h2>Pagar OS — ${numOS}</h2>
+      <button class="close-btn" onclick="this.closest('.modal-bg').remove()">✕</button></div>
+    <div class="modal-body">
+      <div class="g2">
+        <div class="fgp ff"><label class="fl">Portador (banco/caixa) *</label>
+          <select class="fs" id="pag-port"><option value="">— Selecione —</option>${pOpts}</select></div>
+        <div class="fgp"><label class="fl">Data do pagamento</label>
+          <input class="fi" id="pag-data" type="date" value="${hoje()}"></div>
+        <div class="fgp"><label class="fl">Valor pago (R$)</label>
+          <input class="fi" id="pag-vlr" type="number" step="0.01" value="${valor||0}"></div>
+        <div class="fgp"><label class="fl">Forma de pagamento</label>
+          <select class="fs" id="pag-forma">
+            <option>Transferência</option><option>PIX</option>
+            <option>Boleto</option><option>Cheque</option><option>Débito</option>
+          </select></div>
+        <div class="fgp ff"><label class="fl">Observação</label>
+          <input class="fi" id="pag-obs" placeholder="Opcional"></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+        <button class="btn-s" onclick="this.closest('.modal-bg').remove()">Cancelar</button>
+        <button class="btn-p" onclick="confirmarPagamentoOS(${id})">💳 Confirmar pagamento</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(m);m.addEventListener('click',e=>{if(e.target===m)m.remove()});
+}
+
+async function confirmarPagamentoOS(id){
+  const gv=i=>document.getElementById(i)?.value||'';
+  if(!gv('pag-port'))return toast('Selecione o portador','er');
+  const res=await api(`/ordens/${id}/pagar`,{method:'POST',body:JSON.stringify({
+    IdPortador:parseInt(gv('pag-port')),
+    DataPagamento:gv('pag-data'),
+    Valor:parseFloat(gv('pag-vlr')||0),
+    FormaPgto:gv('pag-forma'),
+    Observacao:gv('pag-obs'),
+  })});
+  if(res?.ok){document.querySelector('.modal-bg')?.remove();toast('Pagamento registrado!');osLista();}
+  else toast('Erro ao pagar','er');
+}
+
+// ── Injetar botão financeiro no formulário de OS existente ────────────────────
+// Sobrescreve a section de status para adicionar botões de concluir/pagar
+function _injectFinanceiro(os){
+  const wrap=document.getElementById('os-fin-status');
+  if(!wrap)return;
+  if(!os){wrap.innerHTML='';return;}
+  const sf=os.StatusFinanceiro||'';
+  if(os.Status==='Concluída'&&sf==='Pendente'){
+    wrap.innerHTML=`<div style="background:var(--warn-bg);border:1px solid rgba(245,158,11,.3);border-radius:7px;padding:8px 10px;font-size:11px;color:var(--warn-txt)">
+      💰 Conta a pagar aberta · Venc: <strong>${fmtD(os.VencimentoCP)}</strong> · ${fmtBR(os.CustoTotal)}
+      <button class="btn-p btn-sm" style="margin-left:8px" onclick="modalPagarOS(${os.ID},${os.CustoTotal},'${os.NumOS}')">Pagar agora</button>
+    </div>`;
+  } else if(sf==='Quitado'){
+    wrap.innerHTML=`<div style="background:var(--ok-bg);border:1px solid rgba(0,217,148,.3);border-radius:7px;padding:8px 10px;font-size:11px;color:var(--ok-txt)">
+      ✓ Pago em ${fmtD(os.DataPagamento)} · ${fmtBR(os.ValorPago)}
+    </div>`;
+  } else if(sf==='NaoAplica'){
+    wrap.innerHTML=`<div style="font-size:11px;color:var(--txt3)">ℹ Este segmento/tipo não gera conta a pagar.</div>`;
+  }
+}
+</script>

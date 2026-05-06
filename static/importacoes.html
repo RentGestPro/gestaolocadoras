@@ -1,0 +1,1075 @@
+<script>
+async function importar_fornecedores() {
+  IMP_FORN = { step:1, headers:[], preview:[], totalRows:0, mapeamento:{}, campos:[], arquivo:null, duplicados:'pular', resultado:null };
+  impFornRender();
+}
+
+function impFornRender() {
+  const c = document.getElementById('content');
+  const steps = [{n:1,label:'1. Arquivo'},{n:2,label:'2. Pré-visualização'},{n:3,label:'3. Resultado'}];
+  const bar = steps.map(s => {
+    const done=IMP_FORN.step>s.n, ativo=IMP_FORN.step===s.n;
+    return `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:10px">
+      <span style="width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;
+        justify-content:center;font-size:11px;font-weight:700;
+        background:${done?'#00d994':ativo?'var(--acc)':'var(--bg2)'};
+        color:${done||ativo?'#fff':'var(--txt3)'};
+        border:1px solid ${done?'#00d994':ativo?'var(--acc)':'var(--bdr)'}">${done?'✓':s.n}</span>
+      <span style="font-size:13px;font-weight:${ativo?'600':'400'};
+        color:${ativo?'var(--acc)':done?'#00d994':'var(--txt3)'}">${s.label}</span>
+      ${s.n<3?'<span style="color:var(--bdr);margin-left:10px">›</span>':''}
+    </span>`;
+  }).join('');
+  c.innerHTML = `<div class="pg">
+    <div style="margin-bottom:16px;padding:10px 14px;background:var(--bg2);
+         border-radius:8px;display:flex;align-items:center;gap:4px;flex-wrap:wrap">${bar}</div>
+    <div id="impf-body"></div>
+  </div>`;
+  impFornRenderStep();
+}
+
+function impFornRenderStep() {
+  const el = document.getElementById('impf-body');
+  if (!el) return;
+  if (IMP_FORN.step===1) el.innerHTML = impFornHtmlUpload();
+  if (IMP_FORN.step===2) el.innerHTML = impFornHtmlPreview();
+  if (IMP_FORN.step===3) el.innerHTML = impFornHtmlResultado();
+}
+
+function impFornHtmlUpload() {
+  return `<div style="display:grid;grid-template-columns:1fr 320px;gap:16px;align-items:start">
+    <div class="card">
+      <div class="ch"><span class="ct">Selecionar arquivo</span></div>
+      <div class="cb" style="display:flex;flex-direction:column;gap:14px">
+        <div id="impf-dz"
+          style="border:2px dashed var(--bdr);border-radius:10px;padding:40px;text-align:center;cursor:pointer;transition:border-color .2s"
+          onclick="document.getElementById('impf-file').click()"
+          ondragover="event.preventDefault();this.style.borderColor='var(--acc)'"
+          ondragleave="this.style.borderColor='var(--bdr)'"
+          ondrop="event.preventDefault();this.style.borderColor='var(--bdr)';impFornSelecionarArquivo(event.dataTransfer.files[0])">
+          <div style="font-size:36px;margin-bottom:8px">📂</div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px">Arraste o arquivo aqui ou clique para selecionar</div>
+          <div style="font-size:12px;color:var(--txt3)">Aceita .csv ou .xlsx</div>
+        </div>
+        <input type="file" id="impf-file" accept=".csv,.xlsx,.xls" style="display:none"
+          onchange="impFornSelecionarArquivo(this.files[0])">
+        <div id="impf-file-info" style="display:none;padding:10px 12px;background:var(--bg2);
+          border-radius:8px;border:1px solid var(--bdr);display:flex;align-items:center;gap:10px">
+          <span style="font-size:20px">📄</span>
+          <div>
+            <div id="impf-file-nome" style="font-weight:600;font-size:13px"></div>
+            <div id="impf-file-size" style="font-size:11px;color:var(--txt3)"></div>
+          </div>
+          <button class="btn" style="margin-left:auto;font-size:11px"
+            onclick="document.getElementById('impf-file').click()">Trocar</button>
+        </div>
+        <div class="fg">
+          <label class="fl">Duplicados (mesmo CPF/CNPJ)</label>
+          <select class="fi" id="impf-dup" onchange="IMP_FORN.duplicados=this.value">
+            <option value="pular" selected>Pular — manter cadastro existente</option>
+            <option value="atualizar">Atualizar — sobrescrever com dados do arquivo</option>
+            <option value="inserir">Inserir mesmo assim (cria duplicata)</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
+          <a href="/api/fornecedores/importar/template" class="btn" download>⬇ Baixar planilha modelo</a>
+          <button id="impf-btn-prox" class="btn" disabled style="opacity:.4"
+            onclick="impFornEnviarArquivo()">Próximo →</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ch"><span class="ct">Instruções</span></div>
+      <div class="cb" style="font-size:13px;color:var(--txt2);line-height:1.8">
+        <p><b>1.</b> Baixe a planilha modelo, preencha e salve como <b>.xlsx</b> ou <b>.csv</b>.</p>
+        <p><b>2.</b> Selecione o arquivo e clique em <b>Próximo</b>.</p>
+        <p><b>3.</b> Confirme os dados na pré-visualização e clique em <b>Importar</b>.</p>
+        <hr style="border:none;border-top:1px solid var(--bdr);margin:10px 0">
+        <p style="font-size:12px;color:var(--txt3)">
+          ✦ O tipo será automaticamente definido como <b>Fornecedor</b>.<br><br>
+          ✦ Campo obrigatório: <b>Nome / Razão Social</b>
+        </p>
+      </div>
+    </div>
+  </div>`;
+}
+
+function impFornSelecionarArquivo(file) {
+  if (!file) return;
+  IMP_FORN.arquivo = file;
+  document.getElementById('impf-file-info').style.display='flex';
+  document.getElementById('impf-file-nome').textContent=file.name;
+  document.getElementById('impf-file-size').textContent=(file.size/1024).toFixed(1)+' KB';
+  const btn=document.getElementById('impf-btn-prox');
+  btn.disabled=false; btn.style.opacity='1';
+  IMP_FORN.duplicados=document.getElementById('impf-dup').value;
+}
+
+async function impFornEnviarArquivo() {
+  if (!IMP_FORN.arquivo) { toast('Selecione um arquivo','er'); return; }
+  IMP_FORN.duplicados=document.getElementById('impf-dup')?.value||'pular';
+  const btn=document.getElementById('impf-btn-prox');
+  btn.textContent='Lendo...'; btn.disabled=true;
+  const fd=new FormData(); fd.append('file',IMP_FORN.arquivo);
+  try {
+    const r=await fetch('/api/fornecedores/importar/preview',{method:'POST',body:fd});
+    const d=await r.json();
+    if (d.error) { toast(d.error,'er'); btn.textContent='Próximo →'; btn.disabled=false; return; }
+    IMP_FORN.headers=d.headers||[]; IMP_FORN.preview=d.preview||[];
+    IMP_FORN.totalRows=d.total_rows||0; IMP_FORN.mapeamento=d.mapeamento||{};
+    IMP_FORN.campos=d.campos_disponiveis||[];
+    IMP_FORN.step=2; impFornRender();
+  } catch(e) { toast('Erro ao ler o arquivo','er'); btn.textContent='Próximo →'; btn.disabled=false; }
+}
+
+function impFornHtmlPreview() {
+  const mapeados=Object.entries(IMP_FORN.mapeamento);
+  const visiveis=mapeados.slice(0,12);
+  const naoMapeados=IMP_FORN.headers.filter(h=>!IMP_FORN.mapeamento[h]);
+  const campoOpts='<option value="">-- ignorar --</option>'+(IMP_FORN.campos||[]).map(({campo,label})=>`<option value="${campo}">${label}</option>`).join('');
+  const linhasMap=IMP_FORN.headers.map((h,i)=>{
+    const sel=IMP_FORN.mapeamento[h]||'';
+    const amostra=(IMP_FORN.preview||[]).slice(0,2).map(r=>r[i]||'').filter(Boolean).join(' · ');
+    return `<tr style="border-bottom:1px solid var(--bdr)">
+      <td style="padding:5px 8px;font-size:12px;font-weight:500;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${h}">${h}</td>
+      <td style="padding:5px 8px;font-size:11px;color:var(--txt3);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${amostra||'—'}</td>
+      <td style="padding:5px 8px">
+        <select class="fi" style="font-size:12px;width:100%"
+          onchange="IMP_FORN.mapeamento['${h.replace(/'/g,"\'")}'] = this.value || (delete IMP_FORN.mapeamento['${h.replace(/'/g,"\'")}'], '')">
+          ${campoOpts.replace(`value="${sel}"`,`value="${sel}" selected`)}
+        </select>
+      </td>
+    </tr>`;
+  }).join('');
+  const thead=visiveis.map(([col,campo])=>{
+    const info=(IMP_FORN.campos||[]).find(x=>x.campo===campo);
+    return `<th style="padding:6px 8px;white-space:nowrap;font-size:11px;font-weight:600;background:var(--bg2);position:sticky;top:0;border:1px solid var(--bdr)">${info?info.label:campo}</th>`;
+  }).join('');
+  const tbody=(IMP_FORN.preview||[]).map(row=>`<tr>${visiveis.map(([col,campo])=>{
+    const idx=IMP_FORN.headers.indexOf(col);
+    const val=idx>=0?(row[idx]||''):'';
+    return `<td style="padding:5px 8px;font-size:12px;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid var(--bdr)">${val||'<span style="color:var(--txt3)">—</span>'}</td>`;
+  }).join('')}</tr>`).join('');
+  const semRazao=!Object.values(IMP_FORN.mapeamento).includes('Razao');
+  return `<div style="display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div style="padding:8px 14px;background:var(--bg2);border-radius:8px;font-size:13px;border:1px solid var(--bdr)">📋 <b>${IMP_FORN.totalRows}</b> registros</div>
+      <div style="padding:8px 14px;background:var(--bg2);border-radius:8px;font-size:13px;border:1px solid var(--bdr)">✅ <b>${Object.keys(IMP_FORN.mapeamento).length}</b> colunas mapeadas de ${IMP_FORN.headers.length}</div>
+      ${naoMapeados.length?`<div style="padding:8px 14px;background:#ffbe0022;border-radius:8px;font-size:13px;border:1px solid #ffbe0055;color:#b8860b">⚠ ${naoMapeados.length} ignorada(s)</div>`:''}
+      ${semRazao?`<div style="padding:8px 14px;background:#e74c3c22;border-radius:8px;font-size:13px;border:1px solid #e74c3c55;color:#c0392b">✗ Mapeie o campo "Nome / Razão Social"</div>`:''}
+    </div>
+    <div class="card">
+      <div class="ch"><span class="ct">Mapeamento de colunas</span></div>
+      <div class="cb" style="padding:0;overflow-x:auto;max-height:220px;overflow-y:auto">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr style="background:var(--bg2);font-size:11px;color:var(--txt3)">
+            <th style="padding:7px 8px;text-align:left;min-width:130px">Coluna no arquivo</th>
+            <th style="padding:7px 8px;text-align:left;min-width:160px">Amostra</th>
+            <th style="padding:7px 8px;text-align:left;min-width:200px">Campo no sistema</th>
+          </tr></thead>
+          <tbody>${linhasMap}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ch"><span class="ct">Pré-visualização dos dados</span>
+        <span style="font-size:11px;color:var(--txt3);margin-left:8px">Exibindo ${IMP_FORN.preview.length} de ${IMP_FORN.totalRows} linhas</span>
+      </div>
+      <div class="cb" style="padding:0;overflow-x:auto">
+        <table style="border-collapse:collapse;width:100%">
+          <thead><tr>${thead}</tr></thead>
+          <tbody>${tbody}</tbody>
+        </table>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
+      <button class="btn" onclick="IMP_FORN.step=1;impFornRender()">← Voltar</button>
+      <button class="btn" onclick="impFornImportar()" ${semRazao?'disabled style="opacity:.4"':''}
+        style="background:#00d99422;border-color:#00d994;color:#007a52;font-weight:600">
+        ✅ Confirmar e importar ${IMP_FORN.totalRows} fornecedor(es)
+      </button>
+    </div>
+  </div>`;
+}
+
+async function impFornImportar() {
+  if (!IMP_FORN.arquivo) { toast('Arquivo perdido — volte ao passo 1','er'); return; }
+  if (!Object.values(IMP_FORN.mapeamento).includes('Razao')) { toast('Mapeie o campo Nome / Razão Social','er'); return; }
+  const fd=new FormData();
+  fd.append('file',IMP_FORN.arquivo);
+  fd.append('mapeamento',JSON.stringify(IMP_FORN.mapeamento));
+  fd.append('duplicados',IMP_FORN.duplicados);
+  try {
+    const r=await fetch('/api/fornecedores/importar/executar',{method:'POST',body:fd});
+    if (!r.ok) {
+      let msg = `Erro do servidor (HTTP ${r.status})`;
+      try { const e=await r.json(); if(e.error) msg=e.error; } catch(_) {}
+      toast(msg,'er'); return;
+    }
+    const d=await r.json();
+    if (d.error) { toast(d.error,'er'); return; }
+    IMP_FORN.resultado=d; IMP_FORN.step=3; impFornRender();
+  } catch(e) { toast('Erro na importação: '+e.message,'er'); }
+}
+
+function impFornHtmlResultado() {
+  const res=IMP_FORN.resultado||{};
+  const ins=res.inseridos||0,atu=res.atualizados||0,pul=res.pulados||0,err=(res.erros||[]).length;
+  const cards=[
+    {v:ins,label:'Inseridos',cor:'#00d994'},{v:atu,label:'Atualizados',cor:'#1a8cff'},
+    {v:pul,label:'Pulados',cor:'#ffbe00'},{v:err,label:'Erros',cor:'#e74c3c'},
+  ].map(({v,label,cor})=>`<div style="flex:1;min-width:100px;border:1px solid ${cor}44;border-radius:10px;padding:16px;text-align:center;background:${cor}11">
+    <div style="font-size:28px;font-weight:700;color:${cor}">${v}</div>
+    <div style="font-size:12px;color:var(--txt2);margin-top:2px">${label}</div>
+  </div>`).join('');
+  return `<div class="card"><div class="ch"><span class="ct">Resultado da Importação</span></div>
+    <div class="cb">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">${cards}</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-p" onclick="navigate('cadfornecedores')">📋 Ver Fornecedores</button>
+        <button class="btn btn-s" onclick="importar_fornecedores()">↩ Nova Importação</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─── IMPLEMENTOS ─────────────────────────────────────────────────────────────
+async function importar_veiculos() {
+  IMPV = { step:1, headers:[], preview:[], totalRows:0,
+           mapeamento:{}, campos:[], arquivo:null, duplicados:'pular', resultado:null };
+  document.getElementById('tb-actions').innerHTML =
+    '<a href="/api/veiculos/importar/template" class="btn btn-s btn-sm" download>📥 Baixar Planilha Modelo</a>';
+  renderImportVeiculos();
+}
+
+function renderImportVeiculos() {
+  const c = document.getElementById('content');
+  if (IMPV.step === 1) c.innerHTML = impvStep1();
+  if (IMPV.step === 2) c.innerHTML = impvStep2();
+  if (IMPV.step === 3) c.innerHTML = impvStep3();
+  if (IMPV.step === 4) c.innerHTML = impvStep4();
+}
+
+function impvStep1() {
+  return `<div class="fa"><div class="card" style="max-width:780px">
+    <div class="ch"><span class="ct">Passo 1 — Selecionar Arquivo</span></div>
+    <div class="cb">
+      <div style="background:rgba(0,217,148,.06);border:1px solid rgba(0,217,148,.2);border-radius:10px;padding:16px 18px;margin-bottom:18px;font-size:12px">
+        <div style="font-weight:700;color:var(--acc);margin-bottom:8px">📋 Antes de importar:</div>
+        <ul style="margin:0;padding-left:18px;line-height:2;color:var(--txt2)">
+          <li>Baixe a <a href="/api/veiculos/importar/template" style="color:var(--acc)" download>📥 planilha modelo</a> e preencha os dados dos veículos</li>
+          <li>Campos obrigatórios: <strong>Placa</strong> ou <strong>Modelo</strong></li>
+          <li>A <strong>Placa</strong> é usada para detectar duplicatas</li>
+          <li>Aceita <strong>.xlsx</strong>, <strong>.xls</strong> e <strong>.csv</strong></li>
+        </ul>
+      </div>
+      <div id="impv-drop" style="border:2px dashed var(--bdr);border-radius:10px;padding:44px 24px;text-align:center;cursor:pointer;background:var(--bg2);transition:all .2s"
+           onclick="document.getElementById('impv-file').click()"
+           ondragover="event.preventDefault();this.style.borderColor='var(--acc)';this.style.background='rgba(0,217,148,.04)'"
+           ondragleave="this.style.borderColor='var(--bdr)';this.style.background='var(--bg2)'"
+           ondrop="impvHandleDrop(event)">
+        <div style="font-size:40px;margin-bottom:8px">📂</div>
+        <div style="font-size:14px;font-weight:600;color:var(--txt)">Clique ou arraste o arquivo aqui</div>
+        <div style="font-size:11px;color:var(--txt3);margin-top:4px">.xlsx, .xls ou .csv</div>
+        <input type="file" id="impv-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="impvUpload(this.files[0])">
+      </div>
+      <div id="impv-status" style="margin-top:12px"></div>
+    </div>
+  </div></div>`;
+}
+
+function impvHandleDrop(e) {
+  e.preventDefault();
+  document.getElementById('impv-drop').style.borderColor = 'var(--bdr)';
+  document.getElementById('impv-drop').style.background  = 'var(--bg2)';
+  const file = e.dataTransfer?.files?.[0];
+  if (file) impvUpload(file);
+}
+
+async function impvUpload(file) {
+  if (!file) return;
+  IMPV.arquivo = file;
+  const drop = document.getElementById('impv-drop');
+  const st   = document.getElementById('impv-status');
+  if (drop) { drop.style.borderColor = 'var(--acc)'; drop.style.opacity = '0.7'; }
+  if (st)   st.innerHTML = '<div style="color:var(--txt3);font-size:12px;margin-top:8px">⟳ Carregando arquivo...</div>';
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const r = await fetch('/api/veiculos/importar/preview', {method:'POST', body:fd});
+    if (!r.ok) {
+      let msg = `Erro do servidor (HTTP ${r.status})`;
+      try { const e = await r.json(); if (e.error) msg = e.error; } catch(_) {}
+      if (st) st.innerHTML = `<div style="color:var(--dng);font-size:13px;margin-top:8px">❌ ${msg}</div>`;
+      if (drop) { drop.style.borderColor = 'var(--dng)'; drop.style.opacity = '1'; }
+      return;
+    }
+    const d = await r.json();
+    if (d.error) {
+      if (st) st.innerHTML = `<div style="color:var(--dng);font-size:13px;margin-top:8px">❌ ${d.error}</div>`;
+      if (drop) { drop.style.borderColor = 'var(--dng)'; drop.style.opacity = '1'; }
+      return;
+    }
+    IMPV.headers    = d.headers || [];
+    // Garante que cada linha do preview é um Array (nunca objeto/null)
+    IMPV.preview    = (d.preview || []).map(r => Array.isArray(r) ? r : Object.values(r || {}));
+    IMPV.totalRows  = d.total_rows || 0;
+    IMPV.mapeamento = d.mapeamento || {};
+    IMPV.campos     = d.campos_disponiveis || [];
+    IMPV.step       = 2;
+    renderImportVeiculos();
+  } catch (err) {
+    if (st) st.innerHTML = `<div style="color:var(--dng);font-size:13px;margin-top:8px">❌ Falha ao enviar arquivo: ${err.message}.<br><span style="font-size:11px;color:var(--txt3)">Verifique se o servidor está em execução (python app.py).</span></div>`;
+    if (drop) { drop.style.borderColor = 'var(--dng)'; drop.style.opacity = '1'; }
+  }
+}
+
+function impvStep2() {
+  const campos = IMPV.campos;
+  const mapa   = IMPV.mapeamento;
+  const opts   = '<option value="">— Ignorar —</option>' +
+    campos.map(f => `<option value="${f.campo}">${f.label}</option>`).join('');
+
+  const headerRows = IMPV.headers.map((h, i) => {
+    const sval = mapa[String(i)] || '';
+    return `<tr>
+      <td style="font-family:monospace;font-size:12px;background:var(--sur3);padding:4px 10px">${h}</td>
+      <td><select class="fs" style="font-size:11px;min-width:200px" onchange="IMPV.mapeamento['${i}']=this.value">
+        ${opts.replace(`value="${sval}"`, `value="${sval}" selected`)}
+      </select></td>
+    </tr>`;
+  }).join('');
+
+  const previewHeader = IMPV.headers.map(h => `<th>${h}</th>`).join('');
+  const previewRows = (IMPV.preview || []).map(row => {
+    const cells = Array.isArray(row) ? row : Object.values(row || {});
+    return `<tr>${cells.map(c => `<td style="font-size:11px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis">${c||''}</td>`).join('')}</tr>`;
+  }).join('');
+
+  return `<div class="fa"><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start">
+    <div class="card">
+      <div class="ch"><span class="ct">Passo 2 — Mapear Colunas</span>
+        <span style="font-size:11px;color:var(--txt3)">${IMPV.totalRows} linha(s) detectada(s) — ${IMPV.arquivo?.name||''}</span>
+      </div>
+      <div class="cb">
+        <table style="font-size:12px;width:100%">
+          <thead><tr><th>Coluna no arquivo</th><th>Campo no sistema</th></tr></thead>
+          <tbody>${headerRows}</tbody>
+        </table>
+        <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+          <button class="btn" onclick="IMPV.step=1;renderImportVeiculos()">← Voltar</button>
+          <button class="btn btn-p" onclick="IMPV.step=3;renderImportVeiculos()">Próximo →</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ch"><span class="ct">Prévia dos dados</span></div>
+      <div class="cb" style="padding:0">
+        <div class="ovf"><table style="font-size:11px"><thead><tr>${previewHeader}</tr></thead>
+          <tbody>${previewRows}</tbody></table></div>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+function impvStep3() {
+  const total = IMPV.totalRows;
+  const mapeados = Object.values(IMPV.mapeamento).filter(Boolean).length;
+  return `<div class="fa"><div class="card" style="max-width:600px">
+    <div class="ch"><span class="ct">Passo 3 — Opções de Importação</span></div>
+    <div class="cb">
+      <div style="background:var(--sur2);border-radius:8px;padding:14px 16px;margin-bottom:16px;font-size:13px">
+        <div>📁 Arquivo: <strong>${IMPV.arquivo?.name||''}</strong></div>
+        <div>📊 Linhas a importar: <strong>${total}</strong></div>
+        <div>🔗 Colunas mapeadas: <strong>${mapeados}</strong></div>
+      </div>
+      <div class="fg">
+        <div class="fgp ff"><label class="fl">Duplicatas (veículo com mesma Placa já existe)</label>
+          <select class="fs" id="impv-dup" onchange="IMPV.duplicados=this.value">
+            <option value="pular">Pular — manter o existente</option>
+            <option value="atualizar">Atualizar — sobrescrever com os novos dados</option>
+            <option value="inserir">Inserir — criar duplicata</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+        <button class="btn" onclick="IMPV.step=2;renderImportVeiculos()">← Voltar</button>
+        <button class="btn btn-p" onclick="impvExecutar()">✅ Importar ${total} veículo(s)</button>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+async function impvExecutar() {
+  const btn = document.querySelector('#content .btn-p');
+  if (btn) { btn.disabled=true; btn.textContent='⟳ Importando...'; }
+  const fd = new FormData();
+  fd.append('file', IMPV.arquivo);
+  fd.append('mapeamento', JSON.stringify(IMPV.mapeamento));
+  fd.append('duplicados', IMPV.duplicados);
+  const r   = await fetch('/api/veiculos/importar/executar', {method:'POST', body:fd});
+  const res = await r.json();
+  IMPV.resultado = res;
+  IMPV.step = 4;
+  renderImportVeiculos();
+}
+
+function impvStep4() {
+  const res = IMPV.resultado || {};
+  const ok  = !res.error;
+  return `<div class="fa"><div class="card" style="max-width:680px">
+    <div class="ch"><span class="ct">${ok ? '✅ Importação Concluída' : '❌ Erro na Importação'}</span></div>
+    <div class="cb">
+      ${ok ? `
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:18px">
+        <div style="background:rgba(0,217,148,.08);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:26px;font-weight:700;color:var(--acc)">${res.inseridos||0}</div>
+          <div style="font-size:11px;color:var(--txt2)">Inseridos</div>
+        </div>
+        <div style="background:rgba(26,140,255,.08);border:1px solid rgba(26,140,255,.2);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:26px;font-weight:700;color:var(--acc2)">${res.atualizados||0}</div>
+          <div style="font-size:11px;color:var(--txt2)">Atualizados</div>
+        </div>
+        <div style="background:rgba(249,168,37,.08);border:1px solid rgba(249,168,37,.2);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:26px;font-weight:700;color:#f9a825">${res.pulados||0}</div>
+          <div style="font-size:11px;color:var(--txt2)">Pulados</div>
+        </div>
+        <div style="background:rgba(229,57,53,.08);border:1px solid rgba(229,57,53,.2);border-radius:8px;padding:14px;text-align:center">
+          <div style="font-size:26px;font-weight:700;color:var(--dng)">${(res.erros||[]).length}</div>
+          <div style="font-size:11px;color:var(--txt2)">Erros</div>
+        </div>
+      </div>
+      ${(res.erros||[]).length ? `<div style="background:rgba(229,57,53,.06);border:1px solid rgba(229,57,53,.2);border-radius:8px;padding:12px;max-height:180px;overflow-y:auto;font-size:12px;margin-bottom:14px">
+        <div style="font-weight:700;color:var(--dng);margin-bottom:6px">⚠️ Erros encontrados:</div>
+        ${(res.erros||[]).map(e=>`<div style="color:var(--txt2);padding:2px 0">• ${e}</div>`).join('')}
+      </div>` : ''}
+      ` : `<div style="color:var(--dng);padding:12px">${res.error}</div>`}
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-s" onclick="importar_veiculos()">🔄 Nova Importação</button>
+        <button class="btn btn-p" onclick="navigate('cadveiculos')">🚗 Ver Veículos</button>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+
+// ─── HISTÓRICO DE LOCAÇÕES ───────────────────────────────────────────────────
+// ─── HISTÓRICO DE LOCAÇÕES ───────────────────────────────────────────────────
+// Colunas disponíveis — agrupadas por categoria
+const HL_COLS = [
+  { id:'ncontrato',    label:'Nº Contrato',       group:'Contrato',    def:true },
+  { id:'status',       label:'Status',             group:'Contrato',    def:true },
+  { id:'cliente',      label:'Cliente',            group:'Contrato',    def:true },
+  { id:'cpfcnpj',      label:'CPF/CNPJ',           group:'Contrato',    def:false },
+  { id:'tel',          label:'Telefone',            group:'Contrato',    def:false },
+  { id:'cidade',       label:'Cidade/UF',           group:'Contrato',    def:false },
+  { id:'placa',        label:'Placa',               group:'Veículo',     def:true },
+  { id:'veiculo',      label:'Veículo',             group:'Veículo',     def:true },
+  { id:'tipovei',      label:'Tipo Veículo',        group:'Veículo',     def:false },
+  { id:'ano',          label:'Ano',                 group:'Veículo',     def:false },
+  { id:'cor',          label:'Cor',                 group:'Veículo',     def:false },
+  { id:'chassi',       label:'Chassi',              group:'Veículo',     def:false },
+  { id:'segmento',     label:'Segmento',            group:'Veículo',     def:false },
+  { id:'tipocloc',     label:'Tipo Locação',        group:'Locação',     def:true },
+  { id:'plano',        label:'Plano',               group:'Locação',     def:true },
+  { id:'protecao',     label:'Proteção',            group:'Locação',     def:false },
+  { id:'periodos',     label:'Períodos',            group:'Locação',     def:false },
+  { id:'dtinicio',     label:'Início',              group:'Datas',       def:true },
+  { id:'dtentrega',    label:'Entrega',             group:'Datas',       def:false },
+  { id:'dtprevdev',    label:'Prev. Devolução',     group:'Datas',       def:true },
+  { id:'dtdevreal',    label:'Devolução Real',      group:'Datas',       def:true },
+  { id:'kmentrada',    label:'KM Entrega',          group:'KM',          def:false },
+  { id:'kmsaida',      label:'KM Devolução',        group:'KM',          def:false },
+  { id:'kmrodado',     label:'KM Rodado',           group:'KM',          def:true },
+  { id:'franquiakm',   label:'Franquia KM',         group:'KM',          def:false },
+  { id:'vlrplano',     label:'VLR Plano',           group:'Financeiro',  def:false },
+  { id:'vlrprot',      label:'VLR Proteção',        group:'Financeiro',  def:false },
+  { id:'vlrserv',      label:'VLR Serviço',         group:'Financeiro',  def:false },
+  { id:'vlrper',       label:'VLR Período',         group:'Financeiro',  def:true },
+  { id:'vlrcont',      label:'VLR Contratado',      group:'Financeiro',  def:false },
+  { id:'vlrrec',       label:'VLR Recebido',        group:'Financeiro',  def:true },
+  { id:'vlrpend',      label:'VLR Pendente',        group:'Financeiro',  def:true },
+  { id:'parctot',      label:'Parc. Total',         group:'Parcelas',    def:false },
+  { id:'parcrec',      label:'Parc. Recebidas',     group:'Parcelas',    def:false },
+  { id:'parcab',       label:'Parc. Abertas',       group:'Parcelas',    def:false },
+  { id:'parccan',      label:'Parc. Canceladas',    group:'Parcelas',    def:false },
+  { id:'motivo',       label:'Motivo Encerramento', group:'Outros',      def:false },
+  { id:'obs',          label:'Observação',          group:'Outros',      def:false },
+];
+
+let _HL = {
+  rows: [], clientes: [], placas: [],
+  colunas: new Set(HL_COLS.filter(c=>c.def).map(c=>c.id))
+};
+
+// ─── LIVRO RAZÃO ─────────────────────────────────────────────────────────────
+let _LR = { rows:[], contas:[], veiculos:[], clientes:[], origens:[] };
+
+async function importar_implementos() {
+  IMPI = { step:1, headers:[], preview:[], totalRows:0,
+           mapeamento:{}, campos:[], arquivo:null, duplicados:'pular', resultado:null };
+  document.getElementById('tb-actions').innerHTML =
+    '<a href="/api/implementos/importar/template" class="btn btn-s btn-sm" download>📥 Baixar Planilha Modelo</a>';
+  renderImportImplementos();
+}
+
+function renderImportImplementos() {
+  const c = document.getElementById('content');
+  if (IMPI.step === 1) c.innerHTML = impiStep1();
+  if (IMPI.step === 2) c.innerHTML = impiStep2();
+  if (IMPI.step === 3) c.innerHTML = impiStep3();
+  if (IMPI.step === 4) c.innerHTML = impiStep4();
+}
+
+function impiStep1() {
+  var h = '<div class="fa"><div class="card" style="max-width:780px">';
+  h += '<div class="ch"><span class="ct">Passo 1 &#8212; Selecionar Arquivo</span></div>';
+  h += '<div class="cb">';
+  h += '<div style="background:rgba(26,140,255,.06);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:16px 18px;margin-bottom:18px;font-size:12px">';
+  h += '<div style="font-weight:700;color:var(--acc2);margin-bottom:8px">&#128295; Importa&#231;&#227;o de Implementos</div>';
+  h += '<ul style="margin:0;padding-left:18px;line-height:2;color:var(--txt2)">';
+  h += '<li>Baixe a <a href="/api/implementos/importar/template" style="color:var(--acc2)" download>&#128229; planilha modelo</a> e preencha os dados</li>';
+  h += '<li>Campo obrigat&#243;rio: <strong>Descri&#231;&#227;o</strong></li>';
+  h += '<li>A <strong>Placa do Ve&#237;culo</strong> vincula o implemento automaticamente</li>';
+  h += '<li>Aceita <strong>.xlsx</strong>, <strong>.xls</strong> e <strong>.csv</strong></li>';
+  h += '</ul></div>';
+  h += '<div id="impi-drop" style="border:2px dashed var(--bdr);border-radius:10px;padding:44px 24px;text-align:center;cursor:pointer;background:var(--bg2)" onclick="document.getElementById(&apos;impi-file&apos;).click()">';
+  h += '<div style="font-size:40px;margin-bottom:8px">&#128194;</div>';
+  h += '<div style="font-size:14px;font-weight:600;color:var(--txt)">Clique ou arraste o arquivo aqui</div>';
+  h += '<div style="font-size:11px;color:var(--txt3);margin-top:4px">.xlsx, .xls ou .csv</div>';
+  h += '<input type="file" id="impi-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="impiUpload(this.files[0])">';
+  h += '</div><div id="impi-status" style="margin-top:12px"></div>';
+  h += '</div></div></div>';
+  return h;
+}
+function impiHandleDrop(e) {
+  e.preventDefault();
+  document.getElementById('impi-drop').style.borderColor = 'var(--bdr)';
+  document.getElementById('impi-drop').style.background  = 'var(--bg2)';
+  const file = e.dataTransfer?.files?.[0];
+  if (file) impiUpload(file);
+}
+
+async function impiUpload(file) {
+  if (!file) return;
+  IMPI.arquivo = file;
+  const drop = document.getElementById('impi-drop');
+  const st   = document.getElementById('impi-status');
+  if (drop) { drop.style.borderColor = 'var(--acc2)'; drop.style.opacity = '0.7'; }
+  if (st)   st.innerHTML = '<div style="color:var(--txt3);font-size:12px;margin-top:8px">⟳ Carregando arquivo...</div>';
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const r = await fetch('/api/implementos/importar/preview', {method:'POST', body:fd});
+    if (!r.ok) {
+      let msg = 'Erro do servidor (HTTP ' + r.status + ')';
+      try { const e = await r.json(); if (e.error) msg = e.error; } catch(_) {}
+      if (st) st.innerHTML = '<div style="color:var(--dng);font-size:13px;margin-top:8px">❌ ' + msg + '</div>';
+      if (drop) { drop.style.borderColor = 'var(--dng)'; drop.style.opacity = '1'; }
+      return;
+    }
+    const d = await r.json();
+    if (d.error) {
+      if (st) st.innerHTML = '<div style="color:var(--dng);font-size:13px;margin-top:8px">❌ ' + d.error + '</div>';
+      if (drop) { drop.style.borderColor = 'var(--dng)'; drop.style.opacity = '1'; }
+      return;
+    }
+    IMPI.headers   = d.headers || [];
+    IMPI.preview   = (d.preview || []).map(function(r){return Array.isArray(r)?r:Object.values(r||{});});
+    IMPI.totalRows = d.total_rows || 0;
+    IMPI.mapeamento= d.mapeamento || {};
+    IMPI.campos    = d.campos_disponiveis || [];
+    IMPI.step      = 2;
+    renderImportImplementos();
+  } catch (err) {
+    if (st) st.innerHTML = '<div style="color:var(--dng);font-size:13px;margin-top:8px">❌ ' + err.message + '</div>';
+    if (drop) { drop.style.borderColor = 'var(--dng)'; drop.style.opacity = '1'; }
+  }
+}
+
+function impiStep2() {
+  const campos = IMPI.campos;
+  const mapa   = IMPI.mapeamento;
+  let opts = '<option value="">— Ignorar —</option>';
+  campos.forEach(function(f){ opts += '<option value="' + f.campo + '">' + f.label + '</option>'; });
+
+  let headerRows = '';
+  IMPI.headers.forEach(function(h, i) {
+    const sval = mapa[String(i)] || '';
+    headerRows += '<tr><td style="font-family:monospace;font-size:12px;background:var(--sur3);padding:4px 10px">' + h + '</td>' +
+      '<td><select class="fs" style="font-size:11px;min-width:200px" onchange="IMPI.mapeamento[' + i + ']=this.value">' +
+      opts.replace('value="' + sval + '"', 'value="' + sval + '" selected') +
+      '</select></td></tr>';
+  });
+
+  let previewHeader = IMPI.headers.map(function(h){return '<th>'+h+'</th>';}).join('');
+  let previewRows = (IMPI.preview||[]).map(function(row){
+    const cells = Array.isArray(row)?row:Object.values(row||{});
+    return '<tr>'+cells.map(function(c){return '<td style="font-size:11px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis">'+(c||'')+'</td>';}).join('')+'</tr>';
+  }).join('');
+
+  return '<div class="fa"><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start">' +
+    '<div class="card"><div class="ch"><span class="ct">Passo 2 — Mapear Colunas</span>' +
+    '<span style="font-size:11px;color:var(--txt3)">' + IMPI.totalRows + ' linha(s) — ' + (IMPI.arquivo?.name||'') + '</span></div>' +
+    '<div class="cb"><table style="font-size:12px;width:100%"><thead><tr><th>Coluna no arquivo</th><th>Campo no sistema</th></tr></thead>' +
+    '<tbody>' + headerRows + '</tbody></table>' +
+    '<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">' +
+    '<button class="btn" onclick="IMPI.step=1;renderImportImplementos()">← Voltar</button>' +
+    '<button class="btn btn-p" onclick="IMPI.step=3;renderImportImplementos()">Próximo →</button>' +
+    '</div></div></div>' +
+    '<div class="card"><div class="ch"><span class="ct">Prévia dos dados</span></div>' +
+    '<div class="cb" style="padding:0"><div class="ovf"><table style="font-size:11px"><thead><tr>' + previewHeader + '</tr></thead>' +
+    '<tbody>' + previewRows + '</tbody></table></div></div></div>' +
+    '</div></div>';
+}
+
+function impiStep3() {
+  const total   = IMPI.totalRows;
+  const mapeados= Object.values(IMPI.mapeamento).filter(Boolean).length;
+  return '<div class="fa"><div class="card" style="max-width:600px">' +
+    '<div class="ch"><span class="ct">Passo 3 — Opções de Importação</span></div>' +
+    '<div class="cb">' +
+    '<div style="background:var(--sur2);border-radius:8px;padding:14px 16px;margin-bottom:16px;font-size:13px">' +
+    '<div>📁 Arquivo: <strong>' + (IMPI.arquivo?.name||'') + '</strong></div>' +
+    '<div>📊 Linhas a importar: <strong>' + total + '</strong></div>' +
+    '<div>🔗 Colunas mapeadas: <strong>' + mapeados + '</strong></div>' +
+    '</div>' +
+    '<div class="fg"><div class="fgp ff"><label class="fl">Duplicatas (mesmo Descrição)</label>' +
+    '<select class="fs" id="impi-dup" onchange="IMPI.duplicados=this.value">' +
+    '<option value="pular">Pular — manter o existente</option>' +
+    '<option value="atualizar">Atualizar — sobrescrever com os novos dados</option>' +
+    '<option value="inserir">Inserir — criar novo registro</option>' +
+    '</select></div></div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">' +
+    '<button class="btn" onclick="IMPI.step=2;renderImportImplementos()">← Voltar</button>' +
+    '<button class="btn btn-p" onclick="impiExecutar()">✅ Importar ' + total + ' implemento(s)</button>' +
+    '</div></div></div></div>';
+}
+
+async function impiExecutar() {
+  const btn = document.querySelector('#content .btn-p');
+  if (btn) { btn.disabled=true; btn.textContent='⟳ Importando...'; }
+  const fd = new FormData();
+  fd.append('file', IMPI.arquivo);
+  fd.append('mapeamento', JSON.stringify(IMPI.mapeamento));
+  fd.append('duplicados', IMPI.duplicados);
+  const r   = await fetch('/api/implementos/importar/executar', {method:'POST', body:fd});
+  const res = await r.json();
+  IMPI.resultado = res;
+  IMPI.step = 4;
+  renderImportImplementos();
+}
+
+function impiStep4() {
+  const res = IMPI.resultado || {};
+  const ok  = !res.error;
+  let html = '<div class="fa"><div class="card" style="max-width:680px">' +
+    '<div class="ch"><span class="ct">' + (ok ? '✅ Importação Concluída' : '❌ Erro na Importação') + '</span></div>' +
+    '<div class="cb">';
+  if (ok) {
+    html += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">' +
+      '<div class="sc g"><div class="sc-lb">Inseridos</div><div class="sc-v">' + (res.inseridos||0) + '</div></div>' +
+      '<div class="sc" style="--sc-c:#f9a825"><div class="sc-lb">Atualizados</div><div class="sc-v">' + (res.atualizados||0) + '</div></div>' +
+      '<div class="sc" style="--sc-c:var(--txt3)"><div class="sc-lb">Pulados</div><div class="sc-v">' + (res.pulados||0) + '</div></div>' +
+      '</div>';
+    if (res.erros && res.erros.length) {
+      html += '<div style="background:rgba(255,80,80,.06);border:1px solid rgba(255,80,80,.2);border-radius:8px;padding:12px;margin-bottom:12px;font-size:12px">' +
+        '<div style="font-weight:700;color:var(--dng);margin-bottom:6px">⚠️ ' + res.erros.length + ' linha(s) com erro:</div>' +
+        res.erros.map(function(e){return '<div style="color:var(--txt2);margin-bottom:2px">• ' + e + '</div>';}).join('') +
+        '</div>';
+    }
+  } else {
+    html += '<div style="color:var(--dng)">' + (res.error||'Erro desconhecido') + '</div>';
+  }
+  html += '<div style="display:flex;gap:8px;margin-top:8px">' +
+    '<button class="btn btn-s" onclick="importar_implementos()">↩ Nova Importação</button>' +
+    '<button class="btn btn-p" onclick="cadimplementos()">🔧 Ver Implementos</button>' +
+    '</div></div></div></div>';
+  return html;
+}
+
+
+async function importar_clientes() {
+  IMP = { step:1, headers:[], preview:[], totalRows:0,
+          mapeamento:{}, campos:[], arquivo:null, duplicados:'pular', resultado:null };
+  impRender();
+}
+
+function impRender() {
+  const c = document.getElementById('content');
+  // Barra de passos
+  const steps = [
+    {n:1, label:'1. Arquivo'},
+    {n:2, label:'2. Pré-visualização'},
+    {n:3, label:'3. Resultado'},
+  ];
+  const bar = steps.map(s => {
+    const done  = IMP.step > s.n;
+    const ativo = IMP.step === s.n;
+    return `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:10px">
+      <span style="width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;
+        justify-content:center;font-size:11px;font-weight:700;
+        background:${done?'#00d994':ativo?'var(--acc)':'var(--bg2)'};
+        color:${done||ativo?'#fff':'var(--txt3)'};
+        border:1px solid ${done?'#00d994':ativo?'var(--acc)':'var(--bdr)'}">
+        ${done?'✓':s.n}</span>
+      <span style="font-size:13px;font-weight:${ativo?'600':'400'};
+        color:${ativo?'var(--acc)':done?'#00d994':'var(--txt3)'}">${s.label}</span>
+      ${s.n<3?'<span style="color:var(--bdr);margin-left:10px">›</span>':''}
+    </span>`;
+  }).join('');
+
+  c.innerHTML = `
+<div class="pg">
+  <div style="margin-bottom:16px;padding:10px 14px;background:var(--bg2);
+       border-radius:8px;display:flex;align-items:center;gap:4px;flex-wrap:wrap">
+    ${bar}
+  </div>
+  <div id="imp-body"></div>
+</div>`;
+  impRenderStep();
+}
+
+function impRenderStep() {
+  const el = document.getElementById('imp-body');
+  if (!el) return;
+  if (IMP.step === 1) el.innerHTML = impHtmlUpload();
+  if (IMP.step === 2) el.innerHTML = impHtmlPreview();
+  if (IMP.step === 3) el.innerHTML = impHtmlResultado();
+}
+
+// ── PASSO 1: UPLOAD ───────────────────────────────────────────────────────────
+function impHtmlUpload() {
+  return `
+  <div style="display:grid;grid-template-columns:1fr 320px;gap:16px;align-items:start">
+    <div class="card">
+      <div class="ch"><span class="ct">Selecionar arquivo</span></div>
+      <div class="cb" style="display:flex;flex-direction:column;gap:14px">
+
+        <div id="imp-dz"
+          style="border:2px dashed var(--bdr);border-radius:10px;padding:40px;text-align:center;
+          cursor:pointer;transition:border-color .2s"
+          onclick="document.getElementById('imp-file').click()"
+          ondragover="event.preventDefault();this.style.borderColor='var(--acc)'"
+          ondragleave="this.style.borderColor='var(--bdr)'"
+          ondrop="event.preventDefault();this.style.borderColor='var(--bdr)';impSelecionarArquivo(event.dataTransfer.files[0])">
+          <div style="font-size:36px;margin-bottom:8px">📂</div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px">
+            Arraste o arquivo aqui ou clique para selecionar
+          </div>
+          <div style="font-size:12px;color:var(--txt3)">Aceita .csv ou .xlsx</div>
+        </div>
+        <input type="file" id="imp-file" accept=".csv,.xlsx,.xls" style="display:none"
+          onchange="impSelecionarArquivo(this.files[0])">
+
+        <div id="imp-file-info" style="display:none;padding:10px 12px;background:var(--bg2);
+          border-radius:8px;border:1px solid var(--bdr);display:flex;align-items:center;gap:10px">
+          <span style="font-size:20px">📄</span>
+          <div>
+            <div id="imp-file-nome" style="font-weight:600;font-size:13px"></div>
+            <div id="imp-file-size" style="font-size:11px;color:var(--txt3)"></div>
+          </div>
+          <button class="btn" style="margin-left:auto;font-size:11px"
+            onclick="document.getElementById('imp-file').click()">Trocar</button>
+        </div>
+
+        <div class="fg">
+          <label class="fl">Duplicados (mesmo ID_ClienteOrigem ou CPF/CNPJ)</label>
+          <select class="fi" id="imp-dup" onchange="IMP.duplicados=this.value">
+            <option value="pular" selected>Pular — manter cadastro existente</option>
+            <option value="atualizar">Atualizar — sobrescrever com dados do arquivo</option>
+            <option value="inserir">Inserir mesmo assim (cria duplicata)</option>
+          </select>
+        </div>
+
+        <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
+          <a href="/api/clientes/importar/template" class="btn" download>⬇ Baixar planilha modelo</a>
+          <button id="btn-proximo" class="btn" disabled style="opacity:.4"
+            onclick="impEnviarArquivo()">Próximo →</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ch"><span class="ct">Instruções</span></div>
+      <div class="cb" style="font-size:13px;color:var(--txt2);line-height:1.8">
+        <p><b>1.</b> Baixe a planilha modelo, preencha e salve como <b>.xlsx</b> ou <b>.csv</b>.</p>
+        <p><b>2.</b> Selecione o arquivo e clique em <b>Próximo</b>.</p>
+        <p><b>3.</b> Confirme os dados na pré-visualização e clique em <b>Importar</b>.</p>
+        <hr style="border:none;border-top:1px solid var(--bdr);margin:10px 0">
+        <p style="font-size:12px;color:var(--txt3)">
+          ✦ Campo <b>ID_Cliente</b> (sistema anterior): identifica o registro no sistema de origem.
+          Use-o nas próximas importações (contratos, contas a pagar) para vincular ao cliente correto.<br><br>
+          ✦ Campo obrigatório: <b>Nome / Razão Social</b><br><br>
+          ✦ Tipos aceitos: <b>Cliente</b> · <b>Fornecedor</b><br>
+          (o sistema detecta PF/PJ automaticamente pelo CPF/CNPJ)
+        </p>
+      </div>
+    </div>
+  </div>`;
+}
+
+function impSelecionarArquivo(file) {
+  if (!file) return;
+  IMP.arquivo = file;
+  document.getElementById('imp-file-info').style.display = 'flex';
+  document.getElementById('imp-file-nome').textContent = file.name;
+  document.getElementById('imp-file-size').textContent = (file.size/1024).toFixed(1) + ' KB';
+  const btn = document.getElementById('btn-proximo');
+  btn.disabled = false; btn.style.opacity = '1';
+  IMP.duplicados = document.getElementById('imp-dup').value;
+}
+
+async function impEnviarArquivo() {
+  if (!IMP.arquivo) { toast('Selecione um arquivo', 'er'); return; }
+  IMP.duplicados = document.getElementById('imp-dup')?.value || 'pular';
+  const btn = document.getElementById('btn-proximo');
+  btn.textContent = 'Lendo...'; btn.disabled = true;
+
+  const fd = new FormData();
+  fd.append('file', IMP.arquivo);
+  try {
+    const r = await fetch('/api/clientes/importar/preview', {method:'POST', body:fd});
+    const d = await r.json();
+    if (d.error) { toast(d.error, 'er'); btn.textContent = 'Próximo →'; btn.disabled = false; return; }
+    IMP.headers   = d.headers   || [];
+    IMP.preview   = d.preview   || [];
+    IMP.totalRows = d.total_rows || 0;
+    IMP.mapeamento = d.mapeamento || {};
+    IMP.campos    = d.campos_disponiveis || [];
+    IMP.step = 2;
+    impRender();
+  } catch(e) {
+    toast('Erro ao ler o arquivo', 'er');
+    btn.textContent = 'Próximo →'; btn.disabled = false;
+  }
+}
+
+// ── PASSO 2: PRÉ-VISUALIZAÇÃO + MAPEAMENTO ───────────────────────────────────
+function impHtmlPreview() {
+  // Colunas mapeadas (máx 12 para caber na tela)
+  const mapeados = Object.entries(IMP.mapeamento);  // [col_arquivo, campo_db]
+  const visiveis = mapeados.slice(0, 12);
+  const naoMapeados = IMP.headers.filter(h => !IMP.mapeamento[h]);
+
+  const campoOpts = `<option value="">-- ignorar --</option>` +
+    (IMP.campos||[]).map(({campo,label}) =>
+      `<option value="${campo}">${label}</option>`).join('');
+
+  // Tabela de mapeamento de colunas
+  const linhasMap = IMP.headers.map((h,i) => {
+    const sel = IMP.mapeamento[h] || '';
+    const amostra = (IMP.preview||[]).slice(0,2).map(r => r[i]||'').filter(Boolean).join(' · ');
+    const isId    = sel === 'ID_ClienteOrigem';
+    const isRazao = sel === 'Razao';
+    return `<tr style="border-bottom:1px solid var(--bdr)">
+      <td style="padding:5px 8px;font-size:12px;font-weight:500;max-width:130px;
+          overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${h}">${h}</td>
+      <td style="padding:5px 8px;font-size:11px;color:var(--txt3);max-width:160px;
+          overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${amostra||'—'}</td>
+      <td style="padding:5px 8px">
+        <select class="fi" style="font-size:12px;width:100%"
+          onchange="IMP.mapeamento['${h.replace(/'/g,"\\'")}'] = this.value || (delete IMP.mapeamento['${h.replace(/'/g,"\\'")}'], '')">
+          ${campoOpts.replace(`value="${sel}"`, `value="${sel}" selected`)}
+        </select>
+      </td>
+      <td style="padding:5px 8px;font-size:11px">
+        ${isId?'<span style="color:var(--acc)">🔑 ID origem</span>':
+          isRazao?'<span style="color:#00a070">✓ Obrigatório</span>':''}
+      </td>
+    </tr>`;
+  }).join('');
+
+  // Tabela de dados (primeiras linhas)
+  const thead = visiveis.map(([col,campo]) => {
+    const info = (IMP.campos||[]).find(x=>x.campo===campo);
+    return `<th style="padding:6px 8px;white-space:nowrap;font-size:11px;font-weight:600;
+        background:var(--bg2);position:sticky;top:0;border:1px solid var(--bdr)">${info?info.label:campo}</th>`;
+  }).join('');
+
+  const tbody = (IMP.preview||[]).map(rawRow => {
+    const row = Array.isArray(rawRow) ? rawRow : Object.values(rawRow || {});
+    return `<tr>${visiveis.map(([col,campo]) => {
+      const idx = IMP.headers.indexOf(col);
+      let val = idx >= 0 ? (row[idx]||'') : '';
+      if (campo==='TipoCliente' && val) {
+        const cor = IMP_TIPO_COR[val] || IMP_TIPO_COR.default;
+        val = `<span style="padding:1px 7px;border-radius:10px;font-size:11px;
+          background:${cor}22;color:${cor}">${val}</span>`;
+      }
+      return `<td style="padding:5px 8px;font-size:12px;max-width:180px;white-space:nowrap;
+          overflow:hidden;text-overflow:ellipsis;border:1px solid var(--bdr)"
+          title="${row[idx]||''}">${val||'<span style="color:var(--txt3)">—</span>'}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
+
+  const semRazao = !Object.values(IMP.mapeamento).includes('Razao');
+
+  return `
+  <div style="display:flex;flex-direction:column;gap:14px">
+
+    <!-- Resumo -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div style="padding:8px 14px;background:var(--bg2);border-radius:8px;font-size:13px;border:1px solid var(--bdr)">
+        📋 <b>${IMP.totalRows}</b> registros no arquivo
+      </div>
+      <div style="padding:8px 14px;background:var(--bg2);border-radius:8px;font-size:13px;border:1px solid var(--bdr)">
+        ✅ <b>${Object.keys(IMP.mapeamento).length}</b> colunas mapeadas
+        de ${IMP.headers.length}
+      </div>
+      ${naoMapeados.length ? `<div style="padding:8px 14px;background:#ffbe0022;border-radius:8px;
+        font-size:13px;border:1px solid #ffbe0055;color:#b8860b">
+        ⚠ ${naoMapeados.length} coluna(s) ignorada(s)
+      </div>` : ''}
+      ${semRazao ? `<div style="padding:8px 14px;background:#e74c3c22;border-radius:8px;
+        font-size:13px;border:1px solid #e74c3c55;color:#c0392b">
+        ✗ Mapeie o campo "Nome / Razão Social"
+      </div>` : ''}
+    </div>
+
+    <!-- Mapeamento de colunas -->
+    <div class="card">
+      <div class="ch"><span class="ct">Mapeamento de colunas</span>
+        <span style="font-size:11px;color:var(--txt3);margin-left:8px">
+          Ajuste se necessário — colunas com nomes reconhecidos já foram mapeadas automaticamente
+        </span>
+      </div>
+      <div class="cb" style="padding:0;overflow-x:auto;max-height:220px;overflow-y:auto">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr style="background:var(--bg2);font-size:11px;color:var(--txt3)">
+            <th style="padding:7px 8px;text-align:left;min-width:130px">Coluna no arquivo</th>
+            <th style="padding:7px 8px;text-align:left;min-width:160px">Amostra</th>
+            <th style="padding:7px 8px;text-align:left;min-width:200px">Campo no sistema</th>
+            <th style="padding:7px 8px;width:100px"></th>
+          </tr></thead>
+          <tbody>${linhasMap}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Dados (amostra) -->
+    <div class="card">
+      <div class="ch"><span class="ct">Pré-visualização dos dados</span>
+        <span style="font-size:11px;color:var(--txt3);margin-left:8px">
+          Exibindo ${IMP.preview.length} de ${IMP.totalRows} linhas
+          ${visiveis.length < mapeados.length ? `· mostrando ${visiveis.length} das ${mapeados.length} colunas mapeadas` : ''}
+        </span>
+      </div>
+      <div class="cb" style="padding:0;overflow-x:auto">
+        <table style="border-collapse:collapse;width:100%">
+          <thead><tr>${thead}</tr></thead>
+          <tbody>${tbody}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center">
+      <button class="btn" onclick="IMP.step=1;impRender()">← Voltar</button>
+      <button class="btn" onclick="impImportar()" ${semRazao?'disabled style="opacity:.4"':''} 
+        style="background:#00d99422;border-color:#00d994;color:#007a52;font-weight:600">
+        ✅ Confirmar e importar ${IMP.totalRows} registro(s)
+      </button>
+    </div>
+  </div>`;
+}
+
+// ── IMPORTAR ─────────────────────────────────────────────────────────────────
+async function impImportar() {
+  if (!IMP.arquivo) { toast('Arquivo perdido — volte ao passo 1', 'er'); return; }
+  if (!Object.values(IMP.mapeamento).includes('Razao')) {
+    toast('Mapeie o campo Nome / Razão Social', 'er'); return;
+  }
+
+  // Atualizar UI
+  document.querySelector('#imp-body')?.querySelector('button[onclick="impImportar()"]')
+    ?.setAttribute('disabled', 'true');
+
+  const fd = new FormData();
+  fd.append('file', IMP.arquivo);
+  fd.append('mapeamento', JSON.stringify(IMP.mapeamento));
+  fd.append('duplicados', IMP.duplicados);
+
+  try {
+    const r = await fetch('/api/clientes/importar/executar', {method:'POST', body:fd});
+    if (!r.ok) {
+      let msg = `Erro do servidor (HTTP ${r.status})`;
+      try { const e=await r.json(); if(e.error) msg=e.error; } catch(_) {}
+      toast(msg, 'er'); return;
+    }
+    const d = await r.json();
+    if (d.error) { toast(d.error, 'er'); return; }
+    IMP.resultado = d;
+    IMP.step = 3;
+    impRender();
+  } catch(e) { toast('Erro na importação: ' + e.message, 'er'); }
+}
+
+// ── PASSO 3: RESULTADO ────────────────────────────────────────────────────────
+function impHtmlResultado() {
+  const res = IMP.resultado || {};
+  const ins = res.inseridos||0, atu = res.atualizados||0,
+        pul = res.pulados||0,   err = (res.erros||[]).length;
+
+  const cards = [
+    {v:ins, label:'Inseridos',   cor:'#00d994'},
+    {v:atu, label:'Atualizados', cor:'#1a8cff'},
+    {v:pul, label:'Pulados',     cor:'#ffbe00'},
+    {v:err, label:'Erros',       cor:'#e74c3c'},
+  ].map(({v,label,cor}) => `
+    <div style="flex:1;min-width:100px;border:1px solid ${cor}44;border-radius:10px;
+      padding:16px;text-align:center;background:${cor}11">
+      <div style="font-size:28px;font-weight:700;color:${cor}">${v}</div>
+      <div style="font-size:12px;color:var(--txt2);margin-top:2px">${label}</div>
+    </div>`).join('');
+
+  const errosDetalhe = res.erros?.length ? `
+    <details style="margin-top:10px">
+      <summary style="cursor:pointer;font-size:12px;font-weight:600;color:#e74c3c">
+        ⚠ ${res.erros.length} erro(s) — clique para ver
+      </summary>
+      <div style="margin-top:8px;overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead><tr style="background:var(--bg2)">
+            <th style="padding:5px 8px;text-align:left">Linha</th>
+            <th style="padding:5px 8px;text-align:left">Erro</th>
+            <th style="padding:5px 8px;text-align:left">Dados</th>
+          </tr></thead>
+          <tbody>${(res.erros||[]).map(e=>`<tr style="border-bottom:1px solid var(--bdr)">
+            <td style="padding:4px 8px;color:var(--txt3)">${e.linha}</td>
+            <td style="padding:4px 8px;color:#e74c3c">${e.msg}</td>
+            <td style="padding:4px 8px;color:var(--txt3);font-family:monospace;font-size:11px">${(e.row||[]).slice(0,3).join(' | ')}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </details>` : '';
+
+  return `
+  <div class="card" style="max-width:680px">
+    <div class="ch"><span class="ct">Resultado da importação</span></div>
+    <div class="cb" style="display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${cards}</div>
+      <div style="padding:10px 14px;background:${ins+atu>0?'#00d99411':'#ffbe0011'};
+        border-radius:8px;font-size:13px">
+        ${ins+atu>0
+          ? `✅ <b>${ins+atu}</b> registro(s) importado(s) com sucesso.`
+          : `⚠ Nenhum locatário importado. Verifique os erros.`}
+      </div>
+      ${errosDetalhe}
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn" onclick="importar_clientes()">↩ Nova importação</button>
+        <button class="btn" onclick="navigate('cadclientes')">👥 Ver cadastros</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// VENDA DE FROTA
+// ═══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
+// VENDA DE FROTA — WIZARD (layout idêntico ao Novo Veículo)
+// ═══════════════════════════════════════════════════════════════════════════
+let _VW = {};
+</script>

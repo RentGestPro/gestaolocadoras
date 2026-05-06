@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relatório — Contratos de Frota</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --acc:#00d994;--acc2:#1a8cff;--dng:#e53935;--warn:#f59e0b;
+  --bg:#0f1117;--bg2:#161b27;--sur:#1a2030;--sur2:#222b3d;
+  --txt:#e4e8f0;--txt2:#8b95a8;--txt3:#4d5666;
+  --bdr:rgba(255,255,255,.07);--bdr2:rgba(255,255,255,.13);
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--txt);font-size:13px;padding:20px}
+.nav{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+.tab{padding:7px 16px;border-radius:7px;cursor:pointer;font-size:12px;font-weight:600;border:1px solid var(--bdr2);background:transparent;color:var(--txt2);transition:all .15s}
+.tab.on{background:var(--acc);color:#000;border-color:var(--acc)}
+.pv{display:none}.pv.on{display:block}
+.card{background:var(--sur);border:0.5px solid var(--bdr2);border-radius:10px;padding:14px;margin-bottom:12px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.fgp{display:flex;flex-direction:column;gap:4px}
+.fl{font-size:10.5px;color:var(--txt2)}
+.fi{background:var(--bg2);border:0.5px solid var(--bdr2);border-radius:6px;padding:6px 10px;font-size:12px;color:var(--txt);height:32px;width:100%}
+.btn{display:inline-flex;align-items:center;gap:5px;border-radius:7px;padding:6px 13px;font-size:12px;cursor:pointer;font-weight:600;border:none;white-space:nowrap}
+.btn-p{background:var(--acc);color:#000}
+.btn-s{background:var(--sur2);color:var(--txt);border:0.5px solid var(--bdr2)}
+.btn-sm{padding:4px 11px;font-size:11px}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700}
+.b-ok{background:rgba(0,217,148,.12);color:var(--acc)}
+.b-warn{background:rgba(245,158,11,.12);color:var(--warn)}
+.b-blue{background:rgba(26,143,255,.12);color:#60a5fa}
+.b-gray{background:rgba(255,255,255,.07);color:var(--txt2)}
+.b-dng{background:rgba(229,57,53,.1);color:#f87171}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:left;padding:8px 12px;font-size:10px;font-weight:700;color:var(--txt3);border-bottom:0.5px solid var(--bdr2);background:var(--bg2);white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+.tbl td{padding:8px 12px;border-bottom:0.5px solid var(--bdr);vertical-align:middle}
+.tbl tr:hover td{background:rgba(255,255,255,.02)}
+.tbl tfoot td{font-weight:700;background:rgba(0,217,148,.06);color:var(--acc)}
+.r{text-align:right}.c{text-align:center}
+.kpi{background:var(--sur);border:0.5px solid var(--bdr2);border-radius:9px;padding:12px 14px}
+.kpi-l{font-size:9.5px;color:var(--txt2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
+.kpi-v{font-size:20px;font-weight:800}
+.timeline-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:3px}
+.timeline-line{width:2px;background:var(--bdr2);margin:3px auto;flex-shrink:0}
+.separator{height:1px;background:var(--bdr);margin:14px 0}
+code{font-family:monospace;font-size:10px;background:rgba(26,143,255,.09);padding:1px 5px;border-radius:3px;color:#93c5fd}
+</style>
+</head>
+<body>
+
+<div style="margin-bottom:16px">
+  <div style="font-size:18px;font-weight:800;margin-bottom:4px">Relatório de Frota — Veículos e Contratos</div>
+  <div style="font-size:12px;color:var(--txt2)">Duas visões disponíveis — antes de implementar</div>
+</div>
+
+<div class="nav">
+  <button class="tab on" onclick="show('veiculos')">🚛 Visão 1 — Por Veículo</button>
+  <button class="tab" onclick="show('contratos')">📋 Visão 2 — Por Contrato</button>
+</div>
+
+<!-- ══ VISÃO 1 — POR VEÍCULO ══════════════════════════════════ -->
+<div id="pv-veiculos" class="pv on">
+
+  <!-- Filtros -->
+  <div class="card" style="padding:10px 14px;margin-bottom:10px">
+    <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <div class="fgp" style="flex:2;min-width:140px">
+        <label class="fl">Placa / Modelo</label>
+        <input class="fi" placeholder="Buscar placa ou modelo...">
+      </div>
+      <div class="fgp" style="min-width:130px">
+        <label class="fl">Status do veículo</label>
+        <select class="fi">
+          <option>Todos</option>
+          <option selected>Locado</option>
+          <option>Disponivel</option>
+          <option>Inativo</option>
+        </select>
+      </div>
+      <div class="fgp" style="min-width:130px">
+        <label class="fl">Status do vínculo</label>
+        <select class="fi">
+          <option selected>Todos</option>
+          <option>Em andamento</option>
+          <option>Desvinculado</option>
+        </select>
+      </div>
+      <div class="fgp" style="min-width:130px">
+        <label class="fl">Contrato</label>
+        <select class="fi">
+          <option>Todos</option>
+          <option>CF-2026-001</option>
+          <option>CF-2026-006</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-p btn-sm">🔍 Filtrar</button>
+        <button class="btn btn-s btn-sm">📥 Excel</button>
+        <button class="btn btn-s btn-sm">🖨 PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="g4" style="margin-bottom:12px">
+    <div class="kpi"><div class="kpi-l">Veículos na frota</div><div class="kpi-v">89</div></div>
+    <div class="kpi"><div class="kpi-l">Atualmente locados</div><div class="kpi-v" style="color:var(--acc)">88</div></div>
+    <div class="kpi"><div class="kpi-l">Disponíveis</div><div class="kpi-v" style="color:#60a5fa">1</div></div>
+    <div class="kpi"><div class="kpi-l">Contratos ativos</div><div class="kpi-v">12</div></div>
+  </div>
+
+  <!-- Tabela por veículo com histórico expansível -->
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:12px 14px;border-bottom:0.5px solid var(--bdr);display:flex;align-items:center;justify-content:space-between">
+      <div style="font-size:13px;font-weight:700">Veículos e histórico de contratos</div>
+      <div style="font-size:11px;color:var(--txt2)">89 veículos · 90 vínculos</div>
+    </div>
+    <table class="tbl">
+      <thead><tr>
+        <th style="width:30px"></th>
+        <th>Placa</th>
+        <th>Modelo</th>
+        <th class="c">Ano</th>
+        <th class="r">Cap. (HL)</th>
+        <th>Status</th>
+        <th>Contrato atual</th>
+        <th>Cliente</th>
+        <th>Início vínculo</th>
+        <th class="c">Situação</th>
+      </tr></thead>
+      <tbody>
+
+        <!-- Veículo 1: Locado, 1 contrato -->
+        <tr onclick="toggle('v1')" style="cursor:pointer">
+          <td style="color:var(--txt3);font-size:10px;text-align:center">▶</td>
+          <td><strong>OFE2918</strong></td>
+          <td style="font-size:11px">17-180 Worker 2p (diesel)</td>
+          <td class="c">2011</td>
+          <td class="r">420,00</td>
+          <td><span class="badge b-ok">Locado</span></td>
+          <td><code>CF-2026-006</code></td>
+          <td style="font-size:11px">Distribuidora Pau Brasil Ltda</td>
+          <td style="font-size:11px">26/04/2026</td>
+          <td class="c"><span class="badge b-ok">● Em andamento</span></td>
+        </tr>
+        <!-- Histórico expandido (1 vínculo) -->
+        <tr id="v1" style="display:none;background:rgba(0,217,148,.03)">
+          <td colspan="10" style="padding:10px 24px">
+            <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;margin-bottom:8px">Histórico de contratos</div>
+            <div style="display:flex;align-items:flex-start;gap:8px">
+              <div style="display:flex;flex-direction:column;align-items:center">
+                <div class="timeline-dot" style="background:var(--acc)"></div>
+                <div class="timeline-line" style="height:30px"></div>
+              </div>
+              <div style="flex:1;padding-bottom:8px">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+                  <code>CF-2026-006</code>
+                  <span class="badge b-ok" style="font-size:9px">● Em andamento</span>
+                </div>
+                <div style="font-size:11px;color:var(--txt2)">Distribuidora de Bebidas Pau Brasil Ltda · R$ 10,37/HL</div>
+                <div style="font-size:10px;color:var(--txt3);margin-top:2px">Início: 26/04/2026 · Encerramento: em andamento</div>
+              </div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Veículo 2: Locado, histórico com 2 contratos -->
+        <tr onclick="toggle('v2')" style="cursor:pointer">
+          <td style="color:var(--txt3);font-size:10px;text-align:center">▶</td>
+          <td><strong>TOT4F69</strong></td>
+          <td style="font-size:11px">26-260 Constellation 6x2 (diesel)(E6)</td>
+          <td class="c">2024</td>
+          <td class="r">504,00</td>
+          <td><span class="badge b-ok">Locado</span></td>
+          <td><code>CF-2026-003</code></td>
+          <td style="font-size:11px">Comercial Industrial Alimentos</td>
+          <td style="font-size:11px">26/04/2026</td>
+          <td class="c"><span class="badge b-ok">● Em andamento</span></td>
+        </tr>
+        <!-- Histórico expandido (2 vínculos) -->
+        <tr id="v2" style="display:none;background:rgba(0,217,148,.03)">
+          <td colspan="10" style="padding:10px 24px">
+            <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;margin-bottom:8px">Histórico de contratos (2 vínculos)</div>
+            <!-- Contrato anterior (desvinculado) -->
+            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:4px">
+              <div style="display:flex;flex-direction:column;align-items:center">
+                <div class="timeline-dot" style="background:var(--txt3)"></div>
+                <div class="timeline-line" style="height:36px"></div>
+              </div>
+              <div style="flex:1">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+                  <code>CF-2025-001</code>
+                  <span class="badge b-gray" style="font-size:9px">● Desvinculado</span>
+                </div>
+                <div style="font-size:11px;color:var(--txt2)">Cooperativa Agro Sul · R$ 9,80/HL</div>
+                <div style="font-size:10px;color:var(--txt3);margin-top:2px">Início: 01/01/2025 · Desvinculado em: 31/12/2025</div>
+              </div>
+            </div>
+            <!-- Contrato atual -->
+            <div style="display:flex;align-items:flex-start;gap:8px">
+              <div style="display:flex;flex-direction:column;align-items:center">
+                <div class="timeline-dot" style="background:var(--acc)"></div>
+              </div>
+              <div style="flex:1">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+                  <code>CF-2026-003</code>
+                  <span class="badge b-ok" style="font-size:9px">● Em andamento</span>
+                </div>
+                <div style="font-size:11px;color:var(--txt2)">Comercial Industrial Alimentos · R$ 11,60/HL</div>
+                <div style="font-size:10px;color:var(--txt3);margin-top:2px">Início: 26/04/2026 · Encerramento: em andamento</div>
+              </div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- Veículo 3: Disponível -->
+        <tr onclick="toggle('v3')" style="cursor:pointer;opacity:.65">
+          <td style="color:var(--txt3);font-size:10px;text-align:center">▶</td>
+          <td><strong>QFS3H81</strong></td>
+          <td style="font-size:11px">R-450 A 6x2 (diesel)(E5)</td>
+          <td class="c">2023</td>
+          <td class="r">504,00</td>
+          <td><span class="badge b-blue">Disponivel</span></td>
+          <td style="color:var(--txt3)">—</td>
+          <td style="color:var(--txt3)">—</td>
+          <td style="color:var(--txt3)">—</td>
+          <td class="c"><span class="badge b-gray">Sem vínculo</span></td>
+        </tr>
+        <tr id="v3" style="display:none;background:rgba(26,143,255,.03)">
+          <td colspan="10" style="padding:10px 24px;font-size:11px;color:var(--txt2)">
+            Nenhum contrato de frota registrado para este veículo.
+          </td>
+        </tr>
+
+        <!-- Mais linhas... -->
+        <tr style="opacity:.4">
+          <td colspan="10" class="c" style="font-size:11px;color:var(--txt3);padding:12px">+ 86 outros veículos...</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="4">TOTAL</td>
+          <td class="r">42.476 HL cap. total</td>
+          <td colspan="5"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<!-- ══ VISÃO 2 — POR CONTRATO ════════════════════════════════ -->
+<div id="pv-contratos" class="pv">
+
+  <!-- Filtros -->
+  <div class="card" style="padding:10px 14px;margin-bottom:10px">
+    <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <div class="fgp" style="flex:2;min-width:140px">
+        <label class="fl">Cliente / Contrato</label>
+        <input class="fi" placeholder="Buscar...">
+      </div>
+      <div class="fgp" style="min-width:130px">
+        <label class="fl">Status do contrato</label>
+        <select class="fi">
+          <option selected>Todos</option>
+          <option>Ativo</option>
+          <option>Encerrado</option>
+          <option>Suspenso</option>
+        </select>
+      </div>
+      <div class="fgp" style="min-width:130px">
+        <label class="fl">Veículos</label>
+        <select class="fi">
+          <option selected>Todos</option>
+          <option>Com vínculos ativos</option>
+          <option>Desvinculados</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-p btn-sm">🔍 Filtrar</button>
+        <button class="btn btn-s btn-sm">📥 Excel</button>
+        <button class="btn btn-s btn-sm">🖨 PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabela por contrato -->
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:12px 14px;border-bottom:0.5px solid var(--bdr);display:flex;align-items:center;justify-content:space-between">
+      <div style="font-size:13px;font-weight:700">Contratos e veículos vinculados</div>
+      <div style="font-size:11px;color:var(--txt2)">12 contratos ativos</div>
+    </div>
+    <table class="tbl">
+      <thead><tr>
+        <th style="width:30px"></th>
+        <th>Contrato</th>
+        <th>Cliente</th>
+        <th>Período</th>
+        <th class="r">Val/HL</th>
+        <th class="c">Veíc. ativos</th>
+        <th class="c">Veíc. histórico</th>
+        <th class="r">Cap. frota (HL)</th>
+        <th>Status</th>
+      </tr></thead>
+      <tbody>
+
+        <!-- Contrato 1 expandido -->
+        <tr onclick="toggle('c1')" style="cursor:pointer;background:rgba(0,217,148,.03)">
+          <td style="color:var(--acc);font-size:10px;text-align:center">▼</td>
+          <td><strong>CF-2026-006</strong></td>
+          <td style="font-size:11px">Distribuidora de Bebidas Pau Brasil Ltda</td>
+          <td style="font-size:11px;white-space:nowrap">01/01/2026 – 31/12/2026</td>
+          <td class="r">R$ 10,37</td>
+          <td class="c"><span class="badge b-ok">19 ativos</span></td>
+          <td class="c"><span class="badge b-gray">19 total</span></td>
+          <td class="r">7.581 HL</td>
+          <td><span class="badge b-ok">Ativo</span></td>
+        </tr>
+        <!-- Veículos do contrato 1 -->
+        <tr id="c1">
+          <td colspan="9" style="padding:0">
+            <table class="tbl" style="background:rgba(0,0,0,.2)">
+              <thead><tr style="background:rgba(0,0,0,.3)">
+                <th style="padding-left:40px">Placa</th>
+                <th>Modelo</th>
+                <th class="c">Ano</th>
+                <th class="r">Cap. snap.</th>
+                <th class="c">Fator Dep.</th>
+                <th class="r">Cap. ajust.</th>
+                <th class="r">Peso %</th>
+                <th>Início vínculo</th>
+                <th>Fim vínculo</th>
+                <th>Situação</th>
+              </tr></thead>
+              <tbody>
+                <tr>
+                  <td style="padding-left:40px"><strong>RLR8D79</strong></td>
+                  <td style="font-size:11px">17-190 E Constellation 2p (diesel)(E5)</td>
+                  <td class="c">2020</td>
+                  <td class="r">420 HL</td>
+                  <td class="c"><span class="badge b-warn">0,70</span></td>
+                  <td class="r">294 HL</td>
+                  <td class="r">3,879%</td>
+                  <td style="font-size:10px">26/04/2026</td>
+                  <td style="font-size:10px;color:var(--txt3)">—</td>
+                  <td><span class="badge b-ok" style="font-size:9px">● Ativo</span></td>
+                </tr>
+                <tr>
+                  <td style="padding-left:40px"><strong>OFE2918</strong></td>
+                  <td style="font-size:11px">17-180 Worker 2p (diesel)</td>
+                  <td class="c">2011</td>
+                  <td class="r">420 HL</td>
+                  <td class="c"><span class="badge b-dng" style="font-size:9px">0,25</span></td>
+                  <td class="r">105 HL</td>
+                  <td class="r">1,385%</td>
+                  <td style="font-size:10px">26/04/2026</td>
+                  <td style="font-size:10px;color:var(--txt3)">—</td>
+                  <td><span class="badge b-ok" style="font-size:9px">● Ativo</span></td>
+                </tr>
+                <!-- Veículo desvinculado (histórico) -->
+                <tr style="opacity:.45">
+                  <td style="padding-left:40px"><strong>OLD-9X99</strong></td>
+                  <td style="font-size:11px">17-190 Constellation 2p (diesel)</td>
+                  <td class="c">2015</td>
+                  <td class="r">420 HL</td>
+                  <td class="c"><span class="badge b-gray">0,45</span></td>
+                  <td class="r" style="color:var(--txt3)">189 HL</td>
+                  <td class="r" style="color:var(--txt3)">—</td>
+                  <td style="font-size:10px">26/04/2026</td>
+                  <td style="font-size:10px;color:var(--warn)">30/04/2026</td>
+                  <td><span class="badge b-gray" style="font-size:9px">● Desvinculado</span></td>
+                </tr>
+                <tr style="opacity:.4">
+                  <td colspan="10" class="c" style="font-size:11px;color:var(--txt3);padding:8px 40px;text-align:left">+ 16 outros veículos...</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td style="padding-left:40px" colspan="5">TOTAL FROTA ATIVA</td>
+                  <td class="r">7.581 HL</td>
+                  <td class="r">100%</td>
+                  <td colspan="3"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Contrato 2 (recolhido) -->
+        <tr onclick="toggle('c2')" style="cursor:pointer">
+          <td style="color:var(--txt3);font-size:10px;text-align:center">▶</td>
+          <td><strong>CF-2026-003</strong></td>
+          <td style="font-size:11px">Comercial Industrial Alimentos Pau Brasil</td>
+          <td style="font-size:11px;white-space:nowrap">01/01/2026 – 31/12/2026</td>
+          <td class="r">R$ 11,60</td>
+          <td class="c"><span class="badge b-ok">23 ativos</span></td>
+          <td class="c"><span class="badge b-gray">23 total</span></td>
+          <td class="r">11.421 HL</td>
+          <td><span class="badge b-ok">Ativo</span></td>
+        </tr>
+        <tr id="c2" style="display:none">
+          <td colspan="9" style="padding:12px 40px;font-size:11px;color:var(--txt2)">Clique para expandir e ver os veículos...</td>
+        </tr>
+
+        <tr style="opacity:.4">
+          <td colspan="9" class="c" style="font-size:11px;color:var(--txt3);padding:12px">+ 10 outros contratos...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+function show(id) {
+  document.querySelectorAll('.pv').forEach(p => p.classList.remove('on'));
+  document.querySelectorAll('.nav .tab').forEach(t => t.classList.remove('on'));
+  document.getElementById('pv-' + id).classList.add('on');
+  event.target.classList.add('on');
+}
+function toggle(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const isHidden = el.style.display === 'none' || !el.style.display;
+  el.style.display = isHidden ? 'table-row' : 'none';
+  // Rotate arrow
+  const row = el.previousElementSibling;
+  if (row) {
+    const arrow = row.querySelector('td:first-child');
+    if (arrow) arrow.textContent = isHidden ? '▼' : '▶';
+    if (arrow) arrow.style.color = isHidden ? 'var(--acc)' : 'var(--txt3)';
+  }
+}
+</script>
+</body>
+</html>

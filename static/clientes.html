@@ -1,0 +1,973 @@
+<script>
+async function cadclientes(){
+  document.getElementById('tb-actions').innerHTML=
+    `<button class="btn btn-p" onclick="novoCliente()">+ Novo Cliente</button>`+
+    `<button class="btn btn-s" onclick="exportarClientes()" title="Exportar CSV com todas as colunas">⬇️ Exportar</button>`;
+  const data = await api('/clientes?tipo=Cliente');
+  renderClientes(data);
+}
+function renderClientes(data){
+  const rows=data.map(c=>`<tr>
+    <td><strong>${c.Razao}</strong><div style="font-size:10px;color:var(--txt3)">${c.Fantasia||''}</div></td>
+    <td>${c.CNPJouCPF||'—'}</td>
+    <td>${c.InscricaoEstadual||'—'}</td>
+    <td>${c.Cidade||'—'}/${c.Estado||''}</td>
+    <td>${sBadge(c.Status)}</td>
+    <td><div style="display:flex;gap:3px">
+      <button class="btn btn-s btn-sm" onclick="verDocsCliente(${c.ID},'${(c.Razao||'').replace(/'/g,'')}')" title="Documentos">📎 Docs${c._pendDocs>0?'<span style=\"margin-left:4px;background:var(--dng);color:#fff;border-radius:10px;font-size:9px;padding:1px 5px\">'+c._pendDocs+'</span>':''}</button>
+      <button class="btn btn-s btn-sm" onclick="editCliente(${c.ID})">✏️</button>
+      <button class="btn btn-d btn-sm" onclick="delCliente(${c.ID})">🗑</button>
+    </div></td></tr>`).join('')||'<tr><td colspan="6"><div class="empty"><div class="ei">👥</div><p>Nenhum locatário</p></div></td></tr>';
+  document.getElementById('content').innerHTML=`<div class="fa">
+    <div class="filters">
+      <button class="fb act" onclick="filtClientes('')">Todos (${data.length})</button>
+
+
+    </div>
+    <div class="tc">
+      <div class="th"><div class="sb">🔍<input placeholder="Buscar nome, CPF/CNPJ..." oninput="buscaClientes(this.value)"></div>
+        <span style="font-size:11px;color:var(--txt2)">${data.length} registros</span></div>
+      <div class="ovf"><table><thead><tr><th>Razão Social / Nome</th><th>CPF / CNPJ</th><th>Insc. Estadual</th><th>Município/UF</th><th>Status</th><th>Ações</th></tr></thead>
+        <tbody id="cl-tb">${rows}</tbody></table></div>
+    </div></div>`;
+}
+async function filtClientes(tipo){
+  document.querySelectorAll('.fb').forEach(b=>b.classList.remove('act'));
+  event?.currentTarget?.classList.add('act');
+  const data=await api('/clientes?tipo='+(tipo||'Cliente'));
+  document.getElementById('cl-tb').innerHTML=data.map(c=>`<tr>
+    <td><strong>${c.Razao}</strong></td><td>${c.CNPJouCPF||'—'}</td>
+    <td>${c.Telefone||c.Celular||'—'}</td><td>${c.Cidade||'—'}/${c.Estado||''}</td>
+    <td>${sBadge(c.Status)}</td>
+    <td><div style="display:flex;gap:3px">
+      <button class="btn btn-s btn-sm" onclick="editCliente(${c.ID})">✏️</button>
+      <button class="btn btn-d btn-sm" onclick="delCliente(${c.ID})">🗑</button>
+    </div></td></tr>`).join('')||'<tr><td colspan="6"><div class="empty"><p>Nenhum resultado</p></div></td></tr>';
+}
+async function buscaClientes(q){
+  const data=await api('/clientes?tipo=Cliente&q='+encodeURIComponent(q));
+  buscaClientes._last=data;
+  document.getElementById('cl-tb').innerHTML=data.map(c=>`<tr>
+    <td><strong>${c.Razao}</strong></td><td>${c.CNPJouCPF||'—'}</td>
+    <td>${c.Telefone||'—'}</td><td>${c.Cidade||'—'}/${c.Estado||''}</td>
+    <td>${sBadge(c.Status)}</td>
+    <td><button class="btn btn-s btn-sm" onclick="editCliente(${c.ID})">✏️</button></td>
+  </tr>`).join('')||'<tr><td colspan="6"><div class="empty"><p>Sem resultados</p></div></td></tr>';
+}
+function fmCliente(d={}){
+  const temVinculos = d._temVinculos || false;
+  const cpfLock = temVinculos ? 'readonly style="opacity:.6;cursor:not-allowed"' : '';
+  const cpfTip  = temVinculos
+    ? '<div style="font-size:10px;color:var(--dng);margin-top:2px">&#x1F512; CPF/CNPJ bloqueado — existem lançamentos vinculados</div>'
+    : '';
+  return`
+<div class="fg">
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:2px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">&#x1F4CB; Identificação</div>
+  <div class="fgp ff"><label class="fl">Razão Social / Nome *</label><input class="fi" id="c-razao" value="${d.Razao||''}"></div>
+  <div class="fgp"><label class="fl">Nome Fantasia</label><input class="fi" id="c-fantasia" value="${d.Fantasia||''}"></div>
+  <div class="fgp">
+    <label class="fl">CPF / CNPJ</label>
+    <input class="fi" id="c-cpf" value="${d.CNPJouCPF||''}" oninput="cClienteToggleIE(this.value)" ${cpfLock}>
+    ${cpfTip}
+  </div>
+  <div class="fgp"><label class="fl">Insc. Estadual</label><input class="fi" id="c-ie" value="${d.InscricaoEstadual||''}" placeholder="${(d.CNPJouCPF||'').replace(/\D/g,'').length<=11?'Não se aplica ou ISENTO':'Ex: 123.456.789.112 ou ISENTO'}"></div>
+  <div class="fgp"><label class="fl">Insc. Municipal</label><input class="fi" id="c-im" value="${d.InscricaoMunicipal||''}" placeholder="Ex: 12345-6"></div>
+  <input type="hidden" id="c-tipo" value="Cliente">
+  <div class="fgp"><label class="fl">Status</label><select class="fs" id="c-status">
+    <option${d.Status==='Ativo'?' selected':''}>Ativo</option>
+    <option${d.Status==='Inativo'?' selected':''}>Inativo</option></select></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">&#x1F4CD; Endereço</div>
+  <div class="fgp"><label class="fl">CEP</label><input class="fi" id="c-cep" value="${d.CEP||''}" placeholder="00000-000" oninput="cClienteBuscaCEP(this.value)" maxlength="9"></div>
+  <div class="fgp ff"><label class="fl">Logradouro</label><input class="fi" id="c-end" value="${d.Endereco||''}" placeholder="Rua, Avenida, Travessa..."></div>
+  <div class="fgp" style="max-width:120px"><label class="fl">Número</label><input class="fi" id="c-num" value="${d.Numero||''}" placeholder="Nº / S/N"></div>
+  <div class="fgp"><label class="fl">Complemento</label><input class="fi" id="c-comp" value="${d.Complemento||''}" placeholder="Sala, Andar, Bloco..."></div>
+  <div class="fgp"><label class="fl">Bairro</label><input class="fi" id="c-bairro" value="${d.Bairro||''}"></div>
+  <div class="fgp"><label class="fl">Município</label><input class="fi" id="c-cidade" value="${d.Cidade||''}"></div>
+  <div class="fgp" style="max-width:100px"><label class="fl">UF</label><select class="fs" id="c-uf">${UFopts(d.Estado)}</select></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">&#x1F464; Responsável / Administrador</div>
+  <div class="fgp"><label class="fl">Administrador</label><input class="fi" id="c-contato" value="${d.PessoaParaContato||''}"></div>
+  <div class="fgp"><label class="fl">CPF do Administrador</label><input class="fi" id="c-cpf-adm" value="${d.CPFAdministrador||''}" placeholder="000.000.000-00"></div>
+  <div class="fgp"><label class="fl">Telefone</label><input class="fi" id="c-tel" value="${d.Telefone||''}"></div>
+  <div class="fgp"><label class="fl">Celular</label><input class="fi" id="c-cel" value="${d.Celular||''}"></div>
+  <div class="fgp ff"><label class="fl">E-mail</label><input class="fi" id="c-email" type="email" value="${d.Email||''}"></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">&#x1F4B0; Financeiro</div>
+  <div class="fgp"><label class="fl">Responsável Financeiro</label><input class="fi" id="c-fin-resp" value="${d.ResponsavelFinanceiro||''}"></div>
+  <div class="fgp"><label class="fl">Telefone Financeiro</label><input class="fi" id="c-fin-tel" value="${d.TelefoneFinanceiro||''}"></div>
+  <div class="fgp ff"><label class="fl">E-mail Financeiro</label><input class="fi" id="c-fin-email" type="email" value="${d.EmailFinanceiro||''}"></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">&#x1F4C4; CNH — Carteira Nacional de Habilitação</div>
+  <div class="fgp"><label class="fl">Nº da CNH</label><input class="fi" id="c-cnh" value="${d.CNH||''}" placeholder="00000000000"></div>
+  <div class="fgp"><label class="fl">Categoria</label>
+    <select class="fs" id="c-cnh-cat">
+      <option value="">--</option>
+      ${['A','B','C','D','E','AB','AC','AD','AE'].map(c=>`<option${(d.CNHCategoria||'')===c?' selected':''}>${c}</option>`).join('')}
+    </select>
+  </div>
+  <div class="fgp"><label class="fl">Vencimento da CNH</label><input class="fi" id="c-cnh-venc" type="date" value="${d.CNHVencimento||''}"></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">📸 Foto do Cliente</div>
+  <div style="grid-column:1/-1;display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+    <div style="flex-shrink:0">
+      <div id="c-foto-preview" style="width:120px;height:120px;border-radius:10px;background:var(--sur2);border:2px solid var(--bdr);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:36px">
+        ${d.FotoBase64 ? '<img src="'+d.FotoBase64+'" style="width:100%;height:100%;object-fit:cover">' : '👤'}
+      </div>
+      <input type="hidden" id="c-foto-b64" value="${d.FotoBase64||''}">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:200px">
+      <div id="c-cam-wrap" style="display:none">
+        <video id="c-cam-video" autoplay playsinline style="width:220px;height:165px;border-radius:8px;background:#000;display:block"></video>
+        <canvas id="c-cam-canvas" style="display:none"></canvas>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="btn btn-p btn-sm" onclick="cCapturarFoto()">📸 Capturar</button>
+          <button class="btn btn-s btn-sm" onclick="cFecharCamera()">✕ Cancelar</button>
+        </div>
+      </div>
+      <div id="c-cam-btns" style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn btn-s btn-sm" onclick="cAbrirCamera()" style="width:fit-content">📷 Tirar foto com câmera</button>
+        <label class="btn btn-s btn-sm" style="cursor:pointer;width:fit-content">
+          🖼️ Carregar da galeria
+          <input type="file" accept="image/*" style="display:none" onchange="cCarregarFoto(this)">
+        </label>
+        ${d.FotoBase64 ? '<button class="btn btn-d btn-sm" onclick="cRemoverFoto()" style="width:fit-content">🗑 Remover foto</button>' : ''}
+      </div>
+      <div style="font-size:10px;color:var(--txt3)">Foto usada para identificação no atendimento RentaCar</div>
+    </div>
+  </div>
+</div>`;}
+// ── Camera helpers for client photo ─────────────────────────────────────────
+let _cCamStream = null;
+async function cAbrirCamera() {
+  try {
+    const wrap = document.getElementById('c-cam-wrap');
+    const btns = document.getElementById('c-cam-btns');
+    if (wrap) wrap.style.display = 'block';
+    if (btns) btns.style.display = 'none';
+    const video = document.getElementById('c-cam-video');
+    _cCamStream = await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'}});
+    if (video) video.srcObject = _cCamStream;
+  } catch(e) {
+    toast('Câmera não disponível: '+e.message,'er');
+    cFecharCamera();
+  }
+}
+function cFecharCamera() {
+  if (_cCamStream) { _cCamStream.getTracks().forEach(t=>t.stop()); _cCamStream = null; }
+  const wrap = document.getElementById('c-cam-wrap');
+  const btns = document.getElementById('c-cam-btns');
+  if (wrap) wrap.style.display = 'none';
+  if (btns) btns.style.display = 'flex';
+}
+function cCapturarFoto() {
+  const video  = document.getElementById('c-cam-video');
+  const canvas = document.getElementById('c-cam-canvas');
+  if (!video || !canvas) return;
+  canvas.width  = video.videoWidth  || 640;
+  canvas.height = video.videoHeight || 480;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  cSetFoto(dataUrl);
+  cFecharCamera();
+}
+function cCarregarFoto(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => cSetFoto(e.target.result);
+  reader.readAsDataURL(file);
+}
+function cSetFoto(dataUrl) {
+  const b64 = document.getElementById('c-foto-b64');
+  const prev = document.getElementById('c-foto-preview');
+  if (b64) b64.value = dataUrl;
+  if (prev) prev.innerHTML = '<img src="'+dataUrl+'" style="width:100%;height:100%;object-fit:cover;border-radius:8px">';
+}
+function cRemoverFoto() {
+  const b64 = document.getElementById('c-foto-b64');
+  const prev = document.getElementById('c-foto-preview');
+  if (b64) b64.value = '';
+  if (prev) prev.innerHTML = '👤';
+}
+
+
+function novoCliente(){
+  openMo('Novo Cliente', fmCliente(),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarCliente()">Salvar</button>');
+}
+
+async function editCliente(id){
+  const d = await api('/clientes/' + id);
+  // Verificar se tem vínculos para travar CPF/CNPJ
+  const vinculos = await api('/clientes/' + id + '/vinculos');
+  d._temVinculos = vinculos.total > 0;
+  openMo('Editar Cliente', fmCliente(d),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarCliente(' + id + ')">Salvar</button>');
+}
+
+async function salvarCliente(id){
+  const p={
+    Razao:                 $('c-razao').value,
+    Fantasia:              $('c-fantasia').value,
+    CNPJouCPF:             $('c-cpf').value,
+    InscricaoEstadual:     $('c-ie').value,
+    InscricaoMunicipal:    $('c-im').value,
+    TipoCliente:           'Cliente',
+    Status:                $('c-status').value,
+    CEP:                   $('c-cep').value,
+    Endereco:              $('c-end').value,
+    Numero:                $('c-num').value,
+    Complemento:           $('c-comp').value,
+    Bairro:                $('c-bairro').value,
+    Cidade:                $('c-cidade').value,
+    Estado:                $('c-uf').value,
+    PessoaParaContato:     $('c-contato').value,
+    CPFAdministrador:      $('c-cpf-adm').value,
+    Telefone:              $('c-tel').value,
+    Celular:               $('c-cel').value,
+    Email:                 $('c-email').value,
+    ResponsavelFinanceiro: $('c-fin-resp').value,
+    TelefoneFinanceiro:    $('c-fin-tel').value,
+    EmailFinanceiro:       $('c-fin-email').value,
+    CNH:             $('c-cnh').value,
+    CNHCategoria:    $('c-cnh-cat').value,
+    CNHVencimento:   $('c-cnh-venc').value,
+    FotoBase64:      document.getElementById('c-foto-b64')?.value || '',
+  };
+  if(!p.Razao) return toast('Nome / Razão Social é obrigatório','er');
+  const r = await api(id ? '/clientes/'+id : '/clientes',
+    {method: id ? 'PUT' : 'POST', body: JSON.stringify(p)});
+  if(r.error) return toast(r.error,'er');
+  closeMo(); toast(r.message||'Salvo'); cadclientes();
+}
+
+async function delCliente(id){
+  if(!confirm('Remover este cadastro?')) return;
+  const r = await api('/clientes/'+id, {method:'DELETE'});
+  if(r.error) return toast(r.error,'er');
+  toast('Removido'); cadclientes();
+}
+
+// ─── FORNECEDORES ─────────────────────────────────────────────────────────────
+async function cadfornecedores(){
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-p" onclick="novoFornecedor()">+ Novo Fornecedor</button>'+
+    '<button class="btn btn-s" onclick="exportarFornecedores()" title="Exportar CSV com todas as colunas">⬇️ Exportar</button>';
+  const data = await api('/clientes?tipo=Fornecedor');
+  renderFornecedores(data);
+}
+
+async function exportarFornecedores() {
+  const data = await api('/clientes?tipo=Fornecedor');
+  exportarCSV(data, 'fornecedores_' + new Date().toISOString().slice(0,10) + '.csv', ['FotoBase64']);
+}
+
+function renderFornecedores(data){
+  const rows = data.map(c => `<tr>
+    <td><strong>${c.Razao}</strong><div style="font-size:10px;color:var(--txt3)">${c.Fantasia||''}</div></td>
+    <td>${c.CNPJouCPF||'—'}</td>
+    <td>${c.Telefone||c.Celular||'—'}</td>
+    <td>${c.Cidade||'—'}/${c.Estado||''}</td>
+    <td>${sBadge(c.Status)}</td>
+    <td><div style="display:flex;gap:3px">
+      <button class="btn btn-s btn-sm" onclick="editFornecedor(${c.ID})">✏️</button>
+      <button class="btn btn-d btn-sm" onclick="delFornecedor(${c.ID})">🗑</button>
+    </div></td></tr>`).join('') ||
+    '<tr><td colspan="6"><div class="empty"><div class="ei">🏭</div><p>Nenhum fornecedor cadastrado</p></div></td></tr>';
+  document.getElementById('content').innerHTML = `<div class="fa">
+    <div class="tc">
+      <div class="th">
+        <span style="font-family:Syne;font-size:13px;font-weight:700">Fornecedores</span>
+        <div class="sb">🔍<input placeholder="Buscar nome, CPF/CNPJ..." oninput="buscaFornecedores(this.value)"></div>
+        <span style="font-size:11px;color:var(--txt2)">${data.length} registros</span>
+      </div>
+      <div class="ovf"><table><thead><tr>
+        <th>Razão Social / Nome</th><th>CPF / CNPJ</th><th>Telefone</th>
+        <th>Município/UF</th><th>Status</th><th>Ações</th>
+      </tr></thead>
+        <tbody id="forn-tb">${rows}</tbody></table></div>
+    </div></div>`;
+}
+
+async function buscaFornecedores(q){
+  const data = await api('/clientes?tipo=Fornecedor&q='+encodeURIComponent(q));
+  const tb = document.getElementById('forn-tb');
+  if(tb) tb.innerHTML = data.map(c => `<tr>
+    <td><strong>${c.Razao}</strong></td><td>${c.CNPJouCPF||'—'}</td>
+    <td>${c.Telefone||c.Celular||'—'}</td><td>${c.Cidade||'—'}/${c.Estado||''}</td>
+    <td>${sBadge(c.Status)}</td>
+    <td><div style="display:flex;gap:3px">
+      <button class="btn btn-s btn-sm" onclick="editFornecedor(${c.ID})">✏️</button>
+      <button class="btn btn-d btn-sm" onclick="delFornecedor(${c.ID})">🗑</button>
+    </div></td></tr>`).join('') ||
+    '<tr><td colspan="6"><div class="empty"><p>Sem resultados</p></div></td></tr>';
+}
+
+function novoFornecedor(){
+  openMo('Novo Fornecedor', fmFornecedor(),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarFornecedor()">Salvar</button>');
+}
+
+async function editFornecedor(id){
+  const d = await api('/clientes/'+id);
+  openMo('Editar Fornecedor', fmFornecedor(d),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarFornecedor('+id+')">Salvar</button>');
+}
+
+function fmFornecedor(d={}){
+  return `<div class="fg">
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:2px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">📋 Identificação</div>
+  <div class="fgp ff"><label class="fl">Razão Social / Nome *</label><input class="fi" id="forn-razao" value="${d.Razao||''}"></div>
+  <div class="fgp"><label class="fl">Nome Fantasia</label><input class="fi" id="forn-fantasia" value="${d.Fantasia||''}"></div>
+  <div class="fgp"><label class="fl">CPF / CNPJ</label><input class="fi" id="forn-cpf" value="${d.CNPJouCPF||''}"></div>
+  <div class="fgp"><label class="fl">Insc. Estadual</label><input class="fi" id="forn-ie" value="${d.InscricaoEstadual||''}"></div>
+  <div class="fgp"><label class="fl">Status</label><select class="fs" id="forn-status">
+    <option${(d.Status||'Ativo')==='Ativo'?' selected':''}>Ativo</option>
+    <option${d.Status==='Inativo'?' selected':''}>Inativo</option></select></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">📍 Endereço</div>
+  <div class="fgp"><label class="fl">CEP</label><input class="fi" id="forn-cep" value="${d.CEP||''}" placeholder="00000-000" oninput="cFornecedorBuscaCEP(this.value)" maxlength="9"></div>
+  <div class="fgp ff"><label class="fl">Logradouro</label><input class="fi" id="forn-end" value="${d.Endereco||''}"></div>
+  <div class="fgp" style="max-width:120px"><label class="fl">Número</label><input class="fi" id="forn-num" value="${d.Numero||''}"></div>
+  <div class="fgp"><label class="fl">Bairro</label><input class="fi" id="forn-bairro" value="${d.Bairro||''}"></div>
+  <div class="fgp"><label class="fl">Município</label><input class="fi" id="forn-cidade" value="${d.Cidade||''}"></div>
+  <div class="fgp" style="max-width:100px"><label class="fl">UF</label><select class="fs" id="forn-uf">${UFopts(d.Estado)}</select></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">📞 Contato</div>
+  <div class="fgp"><label class="fl">Contato Principal</label><input class="fi" id="forn-contato" value="${d.PessoaParaContato||''}"></div>
+  <div class="fgp"><label class="fl">Telefone</label><input class="fi" id="forn-tel" value="${d.Telefone||''}"></div>
+  <div class="fgp"><label class="fl">Celular / WhatsApp</label><input class="fi" id="forn-cel" value="${d.Celular||''}"></div>
+  <div class="fgp ff"><label class="fl">E-mail</label><input class="fi" id="forn-email" type="email" value="${d.Email||''}"></div>
+
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--bor);margin-bottom:2px">💰 Financeiro</div>
+  <div class="fgp"><label class="fl">Responsável Financeiro</label><input class="fi" id="forn-fin-resp" value="${d.ResponsavelFinanceiro||''}"></div>
+  <div class="fgp"><label class="fl">Telefone Financeiro</label><input class="fi" id="forn-fin-tel" value="${d.TelefoneFinanceiro||''}"></div>
+  <div class="fgp ff"><label class="fl">E-mail Financeiro</label><input class="fi" id="forn-fin-email" type="email" value="${d.EmailFinanceiro||''}"></div>
+</div>`;
+}
+
+async function cFornecedorBuscaCEP(v) {
+  const cep = v.replace(/\D/g,'');
+  if (cep.length !== 8) return;
+  try {
+    const d = await (await fetch('https://viacep.com.br/ws/'+cep+'/json/')).json();
+    if (d.erro) return;
+    const s = id => document.getElementById(id);
+    if (d.logradouro) s('forn-end').value    = d.logradouro;
+    if (d.bairro)     s('forn-bairro').value = d.bairro;
+    if (d.localidade) s('forn-cidade').value = d.localidade;
+    if (d.uf) [...document.getElementById('forn-uf').options].forEach(o => { if(o.value===d.uf) o.selected=true; });
+    toast('✅ Endereço preenchido pelo CEP');
+  } catch(e) {}
+}
+
+async function salvarFornecedor(id){
+  const g = sel => document.getElementById(sel)?.value || '';
+  const p = {
+    Razao: g('forn-razao'), Fantasia: g('forn-fantasia'),
+    CNPJouCPF: g('forn-cpf'), InscricaoEstadual: g('forn-ie'),
+    TipoCliente: 'Fornecedor', Status: g('forn-status'),
+    CEP: g('forn-cep'), Endereco: g('forn-end'),
+    Numero: g('forn-num'), Bairro: g('forn-bairro'),
+    Cidade: g('forn-cidade'), Estado: g('forn-uf'),
+    PessoaParaContato: g('forn-contato'),
+    Telefone: g('forn-tel'), Celular: g('forn-cel'), Email: g('forn-email'),
+    ResponsavelFinanceiro: g('forn-fin-resp'),
+    TelefoneFinanceiro: g('forn-fin-tel'), EmailFinanceiro: g('forn-fin-email'),
+  };
+  if (!p.Razao) return toast('Razão Social / Nome é obrigatório','er');
+  const r = await api(id ? '/clientes/'+id : '/clientes',
+    {method: id ? 'PUT' : 'POST', body: JSON.stringify(p)});
+  if (r.error) return toast(r.error,'er');
+  closeMo(); toast(r.message||'Salvo'); cadfornecedores();
+}
+
+async function delFornecedor(id){
+  if (!confirm('Remover este fornecedor?')) return;
+  await api('/clientes/'+id, {method:'DELETE'});
+  toast('Removido'); cadfornecedores();
+}
+
+
+// ─── VEÍCULOS ─────────────────────────────────────────────────────────────────
+async function caddoctypes() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-p" onclick="novoDocTipo()">+ Novo Tipo</button>' +
+    '<button class="btn btn-s" onclick="caddoctypes()">&#x1F504; Atualizar</button>';
+  const data = await api('/doc_tipos');
+  const rows = data.map(t => {
+    const tipos = (t.TiposCliente||'').split(',').map(s=>s.trim()).filter(Boolean);
+    const TIPO_LABEL = {
+      ClientePF:  '&#x1F464; Locatário PF',  ClientePJ:  '&#x1F3E2; Locatário PJ',
+      FornecedorPF: '&#x1F6B6; Fornecedor PF', FornecedorPJ: '&#x1F3ED; Fornecedor PJ',
+    };
+    const tiposBadges = tipos.map(tp =>
+      '<span style="background:rgba(26,140,255,.12);color:var(--acc2);font-size:10px;padding:2px 8px;border-radius:10px;margin-right:2px">' + (TIPO_LABEL[tp]||tp) + '</span>'
+    ).join('');
+    return '<tr>' +
+      '<td><strong>' + t.Nome + '</strong>' +
+        (t.Descricao ? '<div style="font-size:10px;color:var(--txt3)">' + t.Descricao + '</div>' : '') +
+      '</td>' +
+      '<td>' + tiposBadges + '</td>' +
+      '<td>' + (t.Obrigatorio
+        ? '<span class="badge bg-r">Obrigatório</span>'
+        : '<span class="badge bg-b">Opcional</span>') + '</td>' +
+      '<td>' + (t.Ativo
+        ? '<span class="badge bg-g">Ativo</span>'
+        : '<span class="badge" style="background:var(--sur3);color:var(--txt3)">Inativo</span>') + '</td>' +
+      '<td><div style="display:flex;gap:3px">' +
+        '<button class="btn btn-s btn-sm" onclick="editDocTipo(' + t.ID + ')">&#x270F;&#xFE0F; Editar</button>' +
+        '<button class="btn btn-d btn-sm" onclick="delDocTipo(' + t.ID + ')">&#x1F5D1;</button>' +
+      '</div></td>' +
+    '</tr>';
+  }).join('') || '<tr><td colspan="5"><div class="empty"><div class="ei">&#x1F4CB;</div>' +
+    '<p>Nenhum tipo de documento cadastrado</p>' +
+    '<p style="font-size:12px;color:var(--txt3)">Cadastre tipos como CNH, Contrato, Comprovante de Endereço...</p></div></td></tr>';
+
+  document.getElementById('content').innerHTML =
+    '<div class="fa">' +
+    '<div style="background:rgba(26,140,255,.06);border:1px solid rgba(26,140,255,.2);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px;color:var(--txt2)">' +
+      '&#x2139;&#xFE0F; Configure aqui quais documentos são exigidos por tipo de cliente. ' +
+      'Esses tipos aparecem na aba de documentos de cada cliente para controle de pendências.' +
+    '</div>' +
+    '<div class="tc"><div class="ovf"><table>' +
+      '<thead><tr><th>Nome / Descrição</th><th>Aplica-se a</th><th>Exigência</th><th>Status</th><th>Ações</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody>' +
+    '</table></div></div></div>';
+}
+
+function _fmDocTipo(d={}) {
+  const tiposCli = (d.TiposCliente||'Cliente,Fornecedor').split(',').map(s=>s.trim());
+  return '<div class="fg">' +
+    '<div class="fgp ff"><label class="fl">Nome do Documento *</label>' +
+    '<input class="fi" id="dt-nome" placeholder="Ex: CNH, Contrato Assinado, RG..." value="' + (d.Nome||'') + '"></div>' +
+    '<div class="fgp ff"><label class="fl">Descrição / Instrução</label>' +
+    '<input class="fi" id="dt-desc" placeholder="Ex: Frente e verso, validade máx. 5 anos..." value="' + (d.Descricao||'') + '"></div>' +
+    '<div class="fgp ff">' +
+      '<label class="fl">Aplica-se a (marque todos que se aplicam)</label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">' +
+        ['ClientePF','ClientePJ','FornecedorPF','FornecedorPJ'].map(v => {
+          const labels = {
+            ClientePF:  {icon:'&#x1F464;', line1:'Cliente', line2:'Pessoa Física (CPF)'},
+            ClientePJ:  {icon:'&#x1F3E2;', line1:'Cliente', line2:'Pessoa Jurídica (CNPJ)'},
+            FornecedorPF: {icon:'&#x1F6B6;', line1:'Fornecedor', line2:'Pessoa Física (CPF)'},
+            FornecedorPJ: {icon:'&#x1F3ED;', line1:'Fornecedor', line2:'Pessoa Jurídica (CNPJ)'},
+          };
+          const l = labels[v];
+          const chk = tiposCli.includes(v) ? 'checked' : '';
+          return '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;' +
+            'background:rgba(26,140,255,.07);border:1px solid ' + (tiposCli.includes(v)?'var(--acc)':'rgba(26,140,255,.2)') + ';border-radius:8px;padding:8px 12px">' +
+            '<input type="checkbox" class="dt-chk" data-val="' + v + '" ' + chk + ' style="width:15px;height:15px">' +
+            '<div><div style="font-weight:700;font-size:12px">' + l.icon + ' ' + l.line1 + '</div>' +
+            '<div style="font-size:10px;color:var(--txt3)">' + l.line2 + '</div></div></label>';
+        }).join('') +
+      '</div>' +
+    '</div>' +
+    '<div class="fgp">' +
+      '<label class="fl">Exigência</label>' +
+      '<select class="fs" id="dt-obrig">' +
+        '<option value="1"' + (d.Obrigatorio!==0?' selected':'') + '>Obrigatório</option>' +
+        '<option value="0"' + (d.Obrigatorio===0?' selected':'') + '>Opcional</option>' +
+      '</select>' +
+    '</div>' +
+    '<div class="fgp">' +
+      '<label class="fl">Status</label>' +
+      '<select class="fs" id="dt-ativo">' +
+        '<option value="1"' + (d.Ativo!==0?' selected':'') + '>Ativo</option>' +
+        '<option value="0"' + (d.Ativo===0?' selected':'') + '>Inativo</option>' +
+      '</select>' +
+    '</div>' +
+  '</div>';
+}
+
+function _coletarDocTipo() {
+  const tipos = [...document.querySelectorAll('.dt-chk:checked')].map(el => el.dataset.val);
+  return {
+    Nome:        document.getElementById('dt-nome')?.value?.trim(),
+    Descricao:   document.getElementById('dt-desc')?.value?.trim()||'',
+    TiposCliente: tipos.join(',') || 'ClientePF,ClientePJ',
+    Obrigatorio: parseInt(document.getElementById('dt-obrig')?.value||'1'),
+    Ativo:       parseInt(document.getElementById('dt-ativo')?.value||'1'),
+  };
+}
+
+function novoDocTipo() {
+  openMo('&#x1F4CB; Novo Tipo de Documento', _fmDocTipo(),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarDocTipo()">&#x2705; Salvar</button>');
+}
+
+async function editDocTipo(id) {
+  const data = await api('/doc_tipos');
+  const d = data.find(x => x.ID === id) || {};
+  openMo('&#x270F;&#xFE0F; Editar Tipo de Documento', _fmDocTipo(d),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarDocTipo(' + id + ')">&#x2705; Salvar</button>');
+}
+
+async function salvarDocTipo(id) {
+  const p = _coletarDocTipo();
+  if (!p.Nome) return toast('Nome é obrigatório', 'er');
+  const r = await api(id ? '/doc_tipos/' + id : '/doc_tipos',
+    { method: id ? 'PUT' : 'POST', body: JSON.stringify(p) });
+  if (r.error) return toast(r.error, 'er');
+  closeMo(); toast(r.message || 'Salvo'); caddoctypes();
+}
+
+async function delDocTipo(id) {
+  if (!confirm('Remover este tipo de documento?')) return;
+  const r = await api('/doc_tipos/' + id, { method: 'DELETE' });
+  if (r.error) return toast(r.error, 'er');
+  toast('Removido'); caddoctypes();
+}
+
+// ── MODAL: Documentos de um cliente ────────────────────────────────────────────
+function verDocsClienteBtn(btn) {
+  verDocsCliente(btn.dataset.cid, decodeURIComponent(btn.dataset.cnome||''));
+}
+
+// Detecta PF (CPF - 11 dígitos) ou PJ (CNPJ - 14 dígitos) pelo campo CNPJouCPF
+function _detectarPFPJ(cnpjcpf) {
+  const digits = (cnpjcpf||'').replace(/\D/g,'');
+  if (digits.length <= 11) return 'PF';
+  return 'PJ';
+}
+
+function _labelPFPJ(pfpj) {
+  return pfpj === 'PF' ? '&#x1F464; Pessoa Física (CPF)' : '&#x1F3ED; Pessoa Jurídica (CNPJ)';
+}
+
+async function verDocsCliente(cliId, cliNome) {
+  const [docs, tipos, cliData] = await Promise.all([
+    api('/cliente_docs?cliente_id=' + cliId),
+    api('/doc_tipos'),
+    api('/clientes/' + cliId)
+  ]);
+  const pfpj  = _detectarPFPJ(cliData.CNPJouCPF);
+  // Se TipoCliente já tem sufixo PF/PJ (ex: 'ClientePF' importado), usar direto.
+  // Se tem valor base (ex: 'Cliente'), concatenar com pfpj detectado pelo CPF/CNPJ.
+  const tcBase = (cliData.TipoCliente || 'Cliente').replace(/PF$|PJ$/, '').trim() || 'Cliente';
+  const chave  = tcBase + pfpj; // 'Cliente'+'PF' = 'ClientePF'  |  'Fornecedor'+'PJ' = 'FornecedorPJ'
+  const tiposExig = tipos.filter(t => t.Ativo && (t.TiposCliente||'').split(',').map(s=>s.trim()).includes(chave));
+
+  window._docsCliId   = cliId;
+  window._docsCliNome = cliNome;
+  window._docsTipos   = tipos;
+
+  _renderDocsModal(docs, tiposExig, cliId, cliNome, chave, cliData);
+}
+
+function _renderDocsModal(docs, tiposExig, cliId, cliNome, pfpj, cliData) {
+  const tipoCliente = pfpj; // kept for compat
+  // Indexar docs por tipo
+  const docsIdx = {};
+  docs.forEach(d => {
+    if (!docsIdx[d.ID_DocTipo]) docsIdx[d.ID_DocTipo] = [];
+    docsIdx[d.ID_DocTipo].push(d);
+  });
+
+  const blocos = tiposExig.map(t => {
+    const lista = docsIdx[t.ID] || [];
+    const ok = lista.length > 0;
+    const cor = ok ? 'var(--acc2)' : (t.Obrigatorio ? 'var(--dng)' : 'var(--txt3)');
+    const icon = ok ? '&#x2705;' : (t.Obrigatorio ? '&#x26A0;&#xFE0F;' : '&#x2B55;');
+
+    const docsRows = lista.map(d =>
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;' +
+      'background:rgba(0,217,148,.04);border:1px solid rgba(0,217,148,.15);border-radius:6px;' +
+      'padding:6px 10px;margin-bottom:4px">' +
+        '<div style="flex:1;min-width:0">' +
+          '<div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">&#x1F4CE; ' + d.NomeArquivo + '</div>' +
+          '<div style="font-size:10px;color:var(--txt3)">' + _fmtTamanho(d.Tamanho) + ' · ' + (d.DataAnexo||'').slice(0,10) +
+            (d.Observacao ? ' · ' + d.Observacao : '') + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:4px">' +
+          '<a href="/api/cliente_docs/' + d.ID + '/download" target="_blank" ' +
+            'class="btn btn-s btn-sm" style="text-decoration:none">&#x1F4C4; Ver</a>' +
+          '<button class="btn btn-d btn-sm" data-did="' + d.ID + '" data-cid="' + cliId + '" onclick="removerDocBtn(this)">&#x1F5D1;</button>' +
+        '</div>' +
+      '</div>'
+    ).join('');
+
+    return '<div style="border:1px solid var(--bor);border-radius:8px;margin-bottom:10px;overflow:hidden">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;' +
+        'background:var(--sur2);border-bottom:' + (lista.length?'1px solid var(--bor)':'none') + '">' +
+        '<div style="display:flex;align-items:center;gap:8px">' +
+          '<span style="font-size:16px">' + icon + '</span>' +
+          '<div>' +
+            '<div style="font-weight:700;color:' + cor + ';font-size:13px">' + t.Nome + '</div>' +
+            (t.Descricao ? '<div style="font-size:10px;color:var(--txt3)">' + t.Descricao + '</div>' : '') +
+          '</div>' +
+          (t.Obrigatorio
+            ? '<span class="badge bg-r" style="font-size:9px;margin-left:4px">Obrig.</span>'
+            : '<span class="badge bg-b" style="font-size:9px;margin-left:4px">Opcional</span>') +
+        '</div>' +
+        '<button class="btn btn-p btn-sm" data-cid="' + cliId + '" data-tid="' + t.ID + '" data-tnome="' + encodeURIComponent(t.Nome) + '" onclick="abrirUploadDocBtn(this)">&#x1F4E4; Anexar</button>' +
+      '</div>' +
+      (lista.length ? '<div style="padding:8px 10px">' + docsRows + '</div>' : '') +
+    '</div>';
+  }).join('');
+
+  const pendentes = tiposExig.filter(t => t.Obrigatorio && !(docsIdx[t.ID]||[]).length).length;
+  const total_obrig = tiposExig.filter(t => t.Obrigatorio).length;
+  const pct = total_obrig > 0 ? Math.round(((total_obrig - pendentes) / total_obrig) * 100) : 100;
+  const corPct = pct === 100 ? 'var(--acc2)' : (pct >= 50 ? '#f9a825' : 'var(--dng)');
+
+  const header =
+    '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;padding:12px 16px;margin-bottom:14px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
+        '<div>' +
+          '<div style="font-size:13px;font-weight:700">' + cliNome + '</div>' +
+          '<div style="font-size:11px;color:var(--txt2)">' +
+            ({ClientePF:'&#x1F464; Locatário · Pessoa Física (CPF)',ClientePJ:'&#x1F3E2; Locatário · Pessoa Jurídica (CNPJ)',
+              FornecedorPF:'&#x1F6B6; Fornecedor · Pessoa Física (CPF)',FornecedorPJ:'&#x1F3ED; Fornecedor · Pessoa Jurídica (CNPJ)'}[pfpj]||pfpj) +
+            ' · ' + tiposExig.length + ' tipo(s) exigido(s)</div>' +
+        '</div>' +
+        '<div style="text-align:center">' +
+          '<div style="font-size:22px;font-weight:700;color:' + corPct + '">' + pct + '%</div>' +
+          '<div style="font-size:10px;color:var(--txt3)">' + (total_obrig-pendentes) + '/' + total_obrig + ' obrigatórios</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="margin-top:8px;background:var(--bor);border-radius:4px;height:6px;overflow:hidden">' +
+        '<div style="width:' + pct + '%;background:' + corPct + ';height:100%;border-radius:4px;transition:width .4s"></div>' +
+      '</div>' +
+    '</div>';
+
+  const body = tiposExig.length
+    ? header + blocos
+    : header + '<div class="empty"><div class="ei">&#x1F4CB;</div>' +
+        '<p>Nenhum tipo de documento configurado para este perfil (' + pfpj + ')</p>' +
+        '<p style="font-size:12px;color:var(--txt3)">Acesse <strong>Tipos de Documento</strong> para configurar.</p>' +
+      '</div>';
+
+  openMo('&#x1F4CE; Documentos — ' + cliNome, body,
+    '<button class="btn btn-s" onclick="closeMo()">Fechar</button>');
+}
+
+function _fmtTamanho(bytes) {
+  if (!bytes) return '—';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1048576).toFixed(1) + ' MB';
+}
+
+// ── Upload de documento ────────────────────────────────────────────────────────
+function abrirUploadDocBtn(btn) {
+  abrirUploadDoc(btn.dataset.cid, btn.dataset.tid, decodeURIComponent(btn.dataset.tnome||''));
+}
+
+function abrirUploadDoc(cliId, tipoId, tipoNome) {
+  openMo('&#x1F4E4; Anexar — ' + tipoNome,
+    '<div style="background:rgba(0,217,148,.06);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px">' +
+      '&#x1F4CB; Documento: <strong>' + tipoNome + '</strong></div>' +
+    '<div class="fg">' +
+      '<div class="fgp ff">' +
+        '<label class="fl">Arquivo *</label>' +
+        '<div id="upd-drop" style="border:2px dashed var(--bor);border-radius:8px;padding:24px;text-align:center;cursor:pointer;transition:border-color .2s" ' +
+          'onclick="document.getElementById(\'upd-file\').click()" ' +
+          'ondragover="event.preventDefault();this.style.borderColor=\'var(--acc)\'" ' +
+          'ondragleave="this.style.borderColor=\'var(--bor)\'" ' +
+          'ondrop="event.preventDefault();this.style.borderColor=\'var(--bor)\';updOnDrop(event)">' +
+          '<div style="font-size:32px">&#x1F4E4;</div>' +
+          '<div style="font-size:13px;margin:8px 0">Clique ou arraste o arquivo aqui</div>' +
+          '<div style="font-size:11px;color:var(--txt3)">PDF, imagens, Word — máx. 10 MB</div>' +
+          '<input type="file" id="upd-file" style="display:none" accept=".pdf,.jpg,.jpeg,.png,.gif,.doc,.docx,.xls,.xlsx" ' +
+            'onchange="updMostrarArquivo(this.files[0])">' +
+        '</div>' +
+        '<div id="upd-preview" style="margin-top:8px"></div>' +
+      '</div>' +
+      '<div class="fgp ff"><label class="fl">Observação</label>' +
+        '<input class="fi" id="upd-obs" placeholder="Ex: Original autenticado, validade até 12/2027..."></div>' +
+    '</div>',
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="confirmarUploadDoc(' + cliId + ',' + tipoId + ')">&#x2705; Confirmar Anexo</button>');
+
+  window._updFile = null;
+}
+
+function updOnDrop(e) {
+  const f = e.dataTransfer?.files?.[0];
+  if (f) updMostrarArquivo(f);
+}
+
+function updMostrarArquivo(file) {
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) { toast('Arquivo muito grande (máx. 10 MB)', 'er'); return; }
+  window._updFile = file;
+  const prev = document.getElementById('upd-preview');
+  const drop = document.getElementById('upd-drop');
+  if (prev) prev.innerHTML =
+    '<div style="display:flex;align-items:center;gap:10px;background:rgba(0,217,148,.06);' +
+    'border:1px solid rgba(0,217,148,.2);border-radius:6px;padding:10px 14px">' +
+      '<span style="font-size:24px">&#x1F4CE;</span>' +
+      '<div><div style="font-weight:600;font-size:13px">' + file.name + '</div>' +
+        '<div style="font-size:11px;color:var(--txt3)">' + _fmtTamanho(file.size) + ' · ' + file.type + '</div>' +
+      '</div>' +
+      '<button class="btn btn-d btn-sm" style="margin-left:auto" onclick="window._updFile=null;document.getElementById(\'upd-preview\').innerHTML=\'\';document.getElementById(\'upd-drop\').style.display=\'block\'">&#x2715;</button>' +
+    '</div>';
+  if (drop) drop.style.display = 'none';
+}
+
+async function confirmarUploadDoc(cliId, tipoId) {
+  if (!window._updFile) return toast('Selecione um arquivo', 'er');
+  const obs = document.getElementById('upd-obs')?.value || '';
+  const fd = new FormData();
+  fd.append('cliente_id', cliId);
+  fd.append('tipo_id', tipoId);
+  fd.append('observacao', obs);
+  fd.append('arquivo', window._updFile);
+  const res = await fetch('/api/cliente_docs/upload', { method:'POST', body:fd });
+  const r = await res.json();
+  if (r.error) return toast(r.error, 'er');
+  toast(r.message || 'Documento anexado'); closeMo();
+  // Reabre o modal de docs do cliente
+  verDocsCliente(cliId, window._docsCliNome || '');
+}
+
+function removerDocBtn(btn) {
+  const docId = btn.dataset.did;
+  const cliId = btn.dataset.cid;
+  const nome  = window._docsCliNome || '';
+  removerDoc(docId, cliId, nome);
+}
+
+async function removerDoc(docId, cliId, cliNome) {
+  if (!confirm('Remover este documento?')) return;
+  const r = await api('/cliente_docs/' + docId, { method:'DELETE' });
+  if (r.error) return toast(r.error, 'er');
+  toast('Removido');
+  verDocsCliente(cliId, cliNome);
+}
+
+// ── TELA: Auditoria de Documentos ──────────────────────────────────────────────
+async function auditoria_docs() {
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-s" onclick="auditoria_docs()">&#x1F504; Atualizar</button>';
+
+  const data = await api('/cliente_docs/auditoria');
+  _renderAuditoria(data);
+}
+
+function _renderAuditoria(data) {
+  window._audData = data;
+
+  const total   = data.length;
+  const nOk     = data.filter(x=>x.status==='ok').length;
+  const nParc   = data.filter(x=>x.status==='parcial').length;
+  const nPend   = data.filter(x=>x.status==='pendente').length;
+  const nSemEx  = data.filter(x=>x.status==='sem_exigencia').length;
+
+  const cards =
+    '<div class="sg" style="margin-bottom:14px">' +
+    '<div class="sc g"><div class="sc-lb">Completos</div><div class="sc-v">' + nOk + '</div><div class="sc-i">&#x2705;</div></div>' +
+    '<div class="sc y"><div class="sc-lb">Parciais</div><div class="sc-v">' + nParc + '</div><div class="sc-i">&#x26A0;&#xFE0F;</div></div>' +
+    '<div class="sc r"><div class="sc-lb">Pendentes</div><div class="sc-v">' + nPend + '</div><div class="sc-i">&#x1F534;</div></div>' +
+    '<div class="sc b"><div class="sc-lb">Total Clientes</div><div class="sc-v">' + total + '</div><div class="sc-i">&#x1F465;</div></div>' +
+    '</div>';
+
+  const STATUS_CONF = {
+    ok:           { label:'Completo',       cls:'bg-g',    icon:'&#x2705;' },
+    parcial:      { label:'Parcial',        cls:'bg-y',    icon:'&#x26A0;&#xFE0F;' },
+    pendente:     { label:'Pendente',       cls:'bg-r',    icon:'&#x1F534;' },
+    sem_exigencia:{ label:'Sem exigência',  cls:'',        icon:'&#x2B55;' },
+  };
+
+  const rows = data.map(cli => {
+    const sc = STATUS_CONF[cli.status] || STATUS_CONF.sem_exigencia;
+    const pct = cli.total_exigidos > 0
+      ? Math.round((cli.total_anexados / cli.total_exigidos) * 100) : 100;
+    const corPct = pct===100 ? 'var(--acc2)' : (pct>=50 ? '#f9a825' : 'var(--dng)');
+
+    // Itens de documentos inline (pequenos badges)
+    const badges = (cli.itens||[]).filter(i=>i.obrigatorio).map(i =>
+      '<span title="' + i.tipo_nome + '" style="display:inline-flex;align-items:center;gap:2px;' +
+      'background:' + (i.anexado?'rgba(0,217,148,.12)':'rgba(229,57,53,.1)') + ';' +
+      'color:' + (i.anexado?'var(--acc2)':'var(--dng)') + ';' +
+      'border-radius:10px;font-size:10px;padding:2px 7px;margin:1px">' +
+        (i.anexado?'&#x2705;':'&#x274C;') + ' ' + i.tipo_nome +
+      '</span>'
+    ).join('');
+
+    return '<tr>' +
+      '<td><strong>' + cli.cliente_nome + '</strong>' +
+        (cli.cnpj_cpf ? '<div style="font-size:10px;color:var(--txt3)">' + cli.cnpj_cpf + '</div>' : '') +
+      '</td>' +
+      '<td>' +
+        (() => {
+          const isPJ = (cli.pfpj||'').endsWith('PJ');
+          const cls  = cli.pfpj?.startsWith('Cliente')?'bg-b':'bg-o';
+          return '<span class="badge '+cls+'">'+(isPJ?'&#x1F3E2; Pessoa Jurídica':'&#x1F464; Pessoa Física')+'</span>';
+        })() +
+      '</td>' +
+      '<td>' +
+        '<div style="display:flex;align-items:center;gap:6px">' +
+          '<div style="flex:1;background:var(--bor);border-radius:4px;height:6px;overflow:hidden;min-width:60px">' +
+            '<div style="width:' + pct + '%;background:' + corPct + ';height:100%;border-radius:4px"></div>' +
+          '</div>' +
+          '<span style="font-size:11px;font-weight:700;color:' + corPct + ';white-space:nowrap">' +
+            cli.total_anexados + '/' + cli.total_exigidos + '</span>' +
+        '</div>' +
+      '</td>' +
+      '<td>' + badges + '</td>' +
+      '<td><span class="badge ' + sc.cls + '">' + sc.icon + ' ' + sc.label + '</span></td>' +
+      '<td><button class="btn btn-p btn-sm" data-cid="' + cli.cliente_id + '" data-cnome="' +
+        encodeURIComponent(cli.cliente_nome) + '" onclick="verDocsClienteBtn(this)">&#x1F4CE; Abrir Docs</button></td>' +
+    '</tr>';
+  }).join('') || '<tr><td colspan="6"><div class="empty"><div class="ei">&#x1F4CB;</div>' +
+    '<p>Nenhum locatário ativo encontrado</p></div></td></tr>';
+
+  const filtros =
+    '<div class="filters" style="margin-bottom:12px">' +
+      '<button class="fb act" id="aud-f-todos"  onclick="audFiltrar(\'\')">Todos (' + total + ')</button>' +
+      '<button class="fb" id="aud-f-ok"      onclick="audFiltrar(\'ok\')">&#x2705; Completos (' + nOk + ')</button>' +
+      '<button class="fb" id="aud-f-parcial"  onclick="audFiltrar(\'parcial\')">&#x26A0;&#xFE0F; Parciais (' + nParc + ')</button>' +
+      '<button class="fb" id="aud-f-pendente" onclick="audFiltrar(\'pendente\')">&#x1F534; Pendentes (' + nPend + ')</button>' +
+      '<span style="margin-left:auto;display:flex;gap:6px;align-items:center">' +
+        '<select class="fs" style="font-size:12px;width:160px" id="aud-tipo-sel" onchange="audFiltrarTipo(this.value)">' +
+          '<option value="">Todos</option>' +
+          '<option value="ClientePF">&#x1F464; Locatário · Pessoa Física</option>' +
+          '<option value="ClientePJ">&#x1F3E2; Locatário · Pessoa Jurídica</option>' +
+          '<option value="FornecedorPF">&#x1F6B6; Fornecedor · Pessoa Física</option>' +
+          '<option value="FornecedorPJ">&#x1F3ED; Fornecedor · Pessoa Jurídica</option>' +
+        '</select>' +
+        '<div class="sb" style="margin:0"><span>&#x1F50D;</span><input id="aud-busca" placeholder="Buscar nome..." oninput="audBuscar(this.value)"></div>' +
+      '</span>' +
+    '</div>';
+
+  document.getElementById('content').innerHTML =
+    '<div class="fa">' + cards + filtros +
+    '<div class="tc"><div class="ovf"><table id="aud-table">' +
+      '<thead><tr>' +
+        '<th>Cliente / Fornecedor</th><th>PF / PJ</th><th>Progresso</th>' +
+        '<th>Documentos Obrigatórios</th><th>Status</th><th>Ação</th>' +
+      '</tr></thead>' +
+      '<tbody id="aud-tb">' + rows + '</tbody>' +
+    '</table></div></div></div>';
+}
+
+function audFiltrar(status) {
+  document.querySelectorAll('.fb').forEach(b => b.classList.remove('act'));
+  const map = {'':'aud-f-todos','ok':'aud-f-ok','parcial':'aud-f-parcial','pendente':'aud-f-pendente'};
+  document.getElementById(map[status]||'aud-f-todos')?.classList.add('act');
+  const tipoFilt = document.getElementById('aud-tipo-sel')?.value||'';
+  const busca = (document.getElementById('aud-busca')?.value||'').toLowerCase();
+  _audRenderTb(status, tipoFilt, busca);
+}
+
+function audFiltrarTipo(tipo) {
+  const statusFilt = document.querySelector('.fb.act')?.id?.replace('aud-f-','').replace('todos','') || '';
+  const busca = (document.getElementById('aud-busca')?.value||'').toLowerCase();
+  _audRenderTb(statusFilt, tipo, busca);
+}
+
+function audBuscar(q) {
+  const statusFilt = document.querySelector('.fb.act')?.id?.replace('aud-f-','').replace('todos','') || '';
+  const tipo = document.getElementById('aud-tipo-sel')?.value||'';
+  _audRenderTb(statusFilt, tipo, q.toLowerCase());
+}
+
+function _audRenderTb(statusFilt, tipoFilt, busca) {
+  const data = window._audData || [];
+  const STATUS_CONF = {
+    ok:{label:'Completo',cls:'bg-g',icon:'&#x2705;'},
+    parcial:{label:'Parcial',cls:'bg-y',icon:'&#x26A0;&#xFE0F;'},
+    pendente:{label:'Pendente',cls:'bg-r',icon:'&#x1F534;'},
+    sem_exigencia:{label:'Sem exigência',cls:'',icon:'&#x2B55;'},
+  };
+  const filt = data.filter(cli => {
+    if (statusFilt && cli.status !== statusFilt) return false;
+    if (tipoFilt && cli.pfpj !== tipoFilt) return false; // pfpj = e.g. 'ClientePF'
+    if (busca && !cli.cliente_nome.toLowerCase().includes(busca) &&
+        !(cli.cnpj_cpf||'').includes(busca)) return false;
+    return true;
+  });
+
+  const rows = filt.map(cli => {
+    const sc = STATUS_CONF[cli.status] || STATUS_CONF.sem_exigencia;
+    const pct = cli.total_exigidos > 0 ? Math.round((cli.total_anexados/cli.total_exigidos)*100) : 100;
+    const corPct = pct===100?'var(--acc2)':(pct>=50?'#f9a825':'var(--dng)');
+    const badges = (cli.itens||[]).filter(i=>i.obrigatorio).map(i =>
+      '<span title="' + i.tipo_nome + '" style="display:inline-flex;align-items:center;gap:2px;' +
+      'background:' + (i.anexado?'rgba(0,217,148,.12)':'rgba(229,57,53,.1)') + ';' +
+      'color:' + (i.anexado?'var(--acc2)':'var(--dng)') + ';' +
+      'border-radius:10px;font-size:10px;padding:2px 7px;margin:1px">' +
+        (i.anexado?'&#x2705;':'&#x274C;') + ' ' + i.tipo_nome + '</span>'
+    ).join('');
+    return '<tr>' +
+      '<td><strong>' + cli.cliente_nome + '</strong>' +
+        (cli.cnpj_cpf?'<div style="font-size:10px;color:var(--txt3)">'+cli.cnpj_cpf+'</div>':'') +
+      '</td>' +
+      '<td>' +
+        (() => {
+          const isPJ = (cli.pfpj||'').endsWith('PJ');
+          const cls  = cli.pfpj?.startsWith('Cliente')?'bg-b':'bg-o';
+          return '<span class="badge '+cls+'">'+(isPJ?'&#x1F3E2; Pessoa Jurídica':'&#x1F464; Pessoa Física')+'</span>';
+        })() +
+      '</td>' +
+      '<td><div style="display:flex;align-items:center;gap:6px">' +
+        '<div style="flex:1;background:var(--bor);border-radius:4px;height:6px;overflow:hidden;min-width:60px">' +
+          '<div style="width:' + pct + '%;background:' + corPct + ';height:100%;border-radius:4px"></div>' +
+        '</div>' +
+        '<span style="font-size:11px;font-weight:700;color:'+corPct+';white-space:nowrap">' + cli.total_anexados+'/'+cli.total_exigidos + '</span>' +
+      '</div></td>' +
+      '<td>' + badges + '</td>' +
+      '<td><span class="badge ' + sc.cls + '">' + sc.icon + ' ' + sc.label + '</span></td>' +
+      '<td><button class="btn btn-p btn-sm" data-cid="' + cli.cliente_id + '" data-cnome="' +
+        encodeURIComponent(cli.cliente_nome) + '" onclick="verDocsClienteBtn(this)">&#x1F4CE; Abrir Docs</button></td>' +
+    '</tr>';
+  }).join('') || '<tr><td colspan="6"><div class="empty"><p>Nenhum resultado</p></div></td></tr>';
+
+  const tb = document.getElementById('aud-tb');
+  if (tb) tb.innerHTML = rows;
+}
+
+// ── Helpers do form de Cliente ─────────────────────────────────────────────────
+function cClienteToggleIE(cpfcnpj) {
+  // Mostra dica "ISENTO" para PF (CPF tem 11 dígitos)
+  const digits = cpfcnpj.replace(/\D/g,'');
+  const ie = document.getElementById('c-ie');
+  if (!ie) return;
+  if (digits.length <= 11) {
+    ie.placeholder = 'Não se aplica ou ISENTO';
+  } else {
+    ie.placeholder = 'Ex: 123.456.789.112 ou ISENTO';
+  }
+}
+
+let _cepTimer = null;
+async function cClienteBuscaCEP(val) {
+  const cep = val.replace(/\D/g,'');
+  // Auto-formatar enquanto digita
+  const input = document.getElementById('c-cep');
+  if (input && cep.length <= 8) {
+    input.value = cep.length > 5 ? cep.slice(0,5) + '-' + cep.slice(5) : cep;
+  }
+  if (cep.length !== 8) return;
+  clearTimeout(_cepTimer);
+  _cepTimer = setTimeout(async () => {
+    try {
+      const r = await fetch('https://viacep.com.br/ws/' + cep + '/json/');
+      const d = await r.json();
+      if (d.erro) { toast('CEP não encontrado','er'); return; }
+      const set = (id, v) => { const el = document.getElementById(id); if(el && v) el.value = v; };
+      set('c-end',    d.logradouro);
+      set('c-bairro', d.bairro);
+      set('c-cidade', d.localidade);
+      // UF — find matching option
+      const uf = document.getElementById('c-uf');
+      if (uf && d.uf) {
+        [...uf.options].forEach(o => { if(o.value === d.uf) o.selected = true; });
+      }
+      toast('\u2705 Endereço preenchido pelo CEP');
+      document.getElementById('c-num')?.focus();
+    } catch(e) { /* ViaCEP offline — ignora */ }
+  }, 600);
+}
+
+// ─── CONFIG EMPRESA ──────────────────────────────────────────────────────────
+</script>

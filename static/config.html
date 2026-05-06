@@ -1,0 +1,997 @@
+<script>
+async function config_empresa() {
+  document.getElementById('tb-actions').innerHTML = '';
+  const [emp, contas] = await Promise.all([api('/config_empresa'), api('/contas_contabil')]);
+  window._empData  = emp;
+  window._empContas = contas;
+  _empRenderCards();
+}
+
+function _empNomeConta(id) {
+  if (!id) return '—';
+  const cc = (window._empContas||[]).find(c => c.ID == id);
+  return cc ? (cc.NConta ? cc.NConta+' — ' : '') + (cc.ContaContabil||cc.Conta||'?') : '—';
+}
+
+function _empRenderCards() {
+  const emp = window._empData || {};
+  const ok  = '✅';
+  const no  = '⚠️';
+
+  const card = (icon, titulo, subtitulo, linhas, secao) => {
+    const completo = linhas.every(l => l.v);
+    return `<div onclick="empAbrirSecao('${secao}')" style="cursor:pointer;
+      background:var(--sur);border:1px solid var(--bor);border-radius:12px;padding:16px 18px;
+      transition:border-color .2s,box-shadow .15s;display:flex;flex-direction:column;gap:10px"
+      onmouseover="this.style.borderColor='var(--acc)';this.style.boxShadow='0 0 0 1px var(--acc)'"
+      onmouseout="this.style.borderColor='var(--bor)';this.style.boxShadow='none'">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:20px">${icon}</span>
+          <div>
+            <div style="font-size:13px;font-weight:700;color:var(--txt)">${titulo}</div>
+            <div style="font-size:10px;color:var(--txt3)">${subtitulo}</div>
+          </div>
+        </div>
+        <span style="font-size:14px">${completo ? ok : no}</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;border-top:1px solid var(--bdr);padding-top:10px">
+        ${linhas.map(l => `<div style="display:flex;justify-content:space-between;font-size:11px">
+          <span style="color:var(--txt3)">${l.k}</span>
+          <span style="color:${l.v ? 'var(--txt2)' : '#f9a825'};font-weight:${l.v?'400':'600'};
+            max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right">
+            ${l.v || 'Não configurado'}</span>
+        </div>`).join('')}
+      </div>
+      <div style="font-size:11px;color:var(--acc);text-align:right;margin-top:auto">Clique para editar →</div>
+    </div>`;
+  };
+
+  const hasContas = (ids) => ids.filter(Boolean).length;
+
+  const html = `<div class="pg">
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;max-width:1100px">
+      ${card('🏢','Dados da Empresa','Razão social, CNPJ e contatos',[
+        {k:'Razão Social', v: emp.NomeEmpresa},
+        {k:'CNPJ',         v: emp.CNPJ},
+        {k:'E-mail',       v: emp.Email},
+        {k:'Telefone',     v: emp.Telefone||emp.Celular},
+      ],'empresa')}
+      ${card('📍','Endereço','Localização da empresa',[
+        {k:'CEP',     v: emp.CEP},
+        {k:'Logradouro', v: emp.Endereco ? emp.Endereco+(emp.Numero?' nº '+emp.Numero:''):''},
+        {k:'Cidade/UF',  v: emp.Cidade ? emp.Cidade+(emp.Estado?' - '+emp.Estado:''):''},
+        {k:'Bairro',  v: emp.Bairro},
+      ],'endereco')}
+      ${card('👤','Responsável','Administrador / sócio',[
+        {k:'Nome',  v: emp.NomeResponsavel},
+        {k:'Cargo', v: emp.CargoResponsavel},
+        {k:'CPF',   v: emp.CPFResponsavel},
+        {k:'E-mail',v: emp.EmailResponsavel},
+      ],'responsavel')}
+      ${card('🖼️','Logomarca','Logo usada nos contratos e documentos',[
+        {k:'Status', v: emp.LogoBase64 ? 'Logo configurada' : null},
+        {k:'Formato',v: emp.LogoBase64 ? (emp.LogoMimeType||'image/png').split('/')[1].toUpperCase() : null},
+      ],'logo')}
+      ${card('🔌','Integrações','APIs externas',[
+        {k:'API de Placas', v: emp.ApiTokenPlaca ? 'Token configurado ('+emp.ApiTokenPlaca.slice(0,8)+'...)' : null},
+      ],'integracoes')}
+      ${card('📒','Plano de Contas — Locação','Contas do Livro Razão para locação',[
+        {k:'Clientes Locação',   v: _empNomeConta(emp.IdContaClientesLocacao)  !== '—' ? _empNomeConta(emp.IdContaClientesLocacao)  : null},
+        {k:'Clientes Diversos',  v: _empNomeConta(emp.IdContaClientesDiversos) !== '—' ? _empNomeConta(emp.IdContaClientesDiversos) : null},
+        {k:'Rec. Juros/Multas',  v: _empNomeConta(emp.IdContaReceitaMultaJuros)!== '—' ? _empNomeConta(emp.IdContaReceitaMultaJuros): null},
+        {k:'Taxa de Serviço',    v: _empNomeConta(emp.IdContaTaxaServico)      !== '—' ? _empNomeConta(emp.IdContaTaxaServico)      : null},
+      ],'contas_locacao')}
+      ${card('🚗','Plano de Contas — Veículos','Contas de compra (NBC TG 27)',[
+        {k:'Imobilizado',       v: _empNomeConta(emp.IdContaImobilizado)      !== '—' ? _empNomeConta(emp.IdContaImobilizado)      : null},
+        {k:'Fornecedores',      v: _empNomeConta(emp.IdContaFornecCompra)     !== '—' ? _empNomeConta(emp.IdContaFornecCompra)     : null},
+        {k:'Financiamentos',    v: _empNomeConta(emp.IdContaFinanciamentos)   !== '—' ? _empNomeConta(emp.IdContaFinanciamentos)   : null},
+        {k:'Juros Financiam.',  v: _empNomeConta(emp.IdContaJurosFinanciamento)!=='—' ? _empNomeConta(emp.IdContaJurosFinanciamento): null},
+      ],'contas_veiculos')}
+    </div>
+  </div>`;
+
+  document.getElementById('content').innerHTML = html;
+}
+
+function empAbrirSecao(secao) {
+  const emp   = window._empData   || {};
+  const contas = window._empContas || [];
+  const _ccOpts = (selId) => '<option value="">— Não configurada —</option>' +
+    contas.map(cc=>`<option value="${cc.ID}"${cc.ID==selId?' selected':''}>${cc.NConta?cc.NConta+' — ':''} ${cc.ContaContabil||cc.Conta||''}</option>`).join('');
+
+  const secoes = {
+    empresa: {
+      titulo: '🏢 Dados da Empresa',
+      corpo: `<div class="fg">
+        <div class="fgp ff"><label class="fl">Nome / Razão Social</label><input class="fi" id="emp-nome" value="${emp.NomeEmpresa||''}"></div>
+        <div class="fgp"><label class="fl">CNPJ</label><input class="fi" id="emp-cnpj" value="${emp.CNPJ||''}"></div>
+        <div class="fgp"><label class="fl">Inscrição Estadual</label><input class="fi" id="emp-ie" value="${emp.InscricaoEstadual||''}"></div>
+        <div class="fgp"><label class="fl">E-mail</label><input class="fi" id="emp-email" value="${emp.Email||''}"></div>
+        <div class="fgp"><label class="fl">Telefone</label><input class="fi" id="emp-tel" value="${emp.Telefone||''}"></div>
+        <div class="fgp"><label class="fl">Celular / WhatsApp</label><input class="fi" id="emp-cel" value="${emp.Celular||''}"></div>
+        <div class="fgp ff"><label class="fl">Site</label><input class="fi" id="emp-site" value="${emp.Site||''}"></div>
+      </div>`,
+    },
+    endereco: {
+      titulo: '📍 Endereço',
+      corpo: `<div class="fg">
+        <div class="fgp"><label class="fl">CEP</label><input class="fi" id="emp-cep" value="${emp.CEP||''}" oninput="empBuscaCep(this.value)"></div>
+        <div class="fgp ff"><label class="fl">Endereço</label><input class="fi" id="emp-end" value="${emp.Endereco||''}"></div>
+        <div class="fgp"><label class="fl">Número</label><input class="fi" id="emp-num" value="${emp.Numero||''}"></div>
+        <div class="fgp"><label class="fl">Complemento</label><input class="fi" id="emp-comp" value="${emp.Complemento||''}"></div>
+        <div class="fgp"><label class="fl">Bairro</label><input class="fi" id="emp-bairro" value="${emp.Bairro||''}"></div>
+        <div class="fgp"><label class="fl">Cidade</label><input class="fi" id="emp-cidade" value="${emp.Cidade||''}"></div>
+        <div class="fgp"><label class="fl">Estado</label>
+          <select class="fi" id="emp-uf"><option value="">--</option>${UFs.map(u=>`<option${u===(emp.Estado||'')?' selected':''}>${u}</option>`).join('')}</select>
+        </div>
+      </div>`,
+    },
+    responsavel: {
+      titulo: '👤 Responsável / Administrador',
+      corpo: `<div class="fg">
+        <div class="fgp ff"><label class="fl">Nome do Responsável</label><input class="fi" id="emp-resp-nome" value="${emp.NomeResponsavel||''}"></div>
+        <div class="fgp"><label class="fl">Cargo / Função</label><input class="fi" id="emp-resp-cargo" value="${emp.CargoResponsavel||''}"></div>
+        <div class="fgp"><label class="fl">CPF</label><input class="fi" id="emp-resp-cpf" value="${emp.CPFResponsavel||''}"></div>
+        <div class="fgp"><label class="fl">RG</label><input class="fi" id="emp-resp-rg" value="${emp.RGResponsavel||''}"></div>
+        <div class="fgp"><label class="fl">Telefone</label><input class="fi" id="emp-resp-tel" value="${emp.TelResponsavel||''}"></div>
+        <div class="fgp"><label class="fl">E-mail</label><input class="fi" id="emp-resp-email" value="${emp.EmailResponsavel||''}"></div>
+      </div>`,
+    },
+    logo: {
+      titulo: '🖼️ Logomarca',
+      corpo: `<div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap">
+        <div id="logo-preview" style="width:220px;height:110px;border:1px dashed var(--bdr);border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--bg2);overflow:hidden">
+          ${emp.LogoBase64
+            ? `<img src="data:${emp.LogoMimeType||'image/png'};base64,${emp.LogoBase64}" style="max-width:100%;max-height:100%;object-fit:contain">`
+            : `<span style="font-size:12px;color:var(--txt3)">Sem logomarca</span>`}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;padding-top:4px">
+          <label class="btn" style="cursor:pointer">
+            📎 Selecionar imagem
+            <input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display:none" onchange="empCarregarLogo(this)">
+          </label>
+          <span style="font-size:11px;color:var(--txt3)">PNG, JPG, SVG ou WebP · recomendado 400×200 px</span>
+          ${emp.LogoBase64 ? `<button class="btn" onclick="empRemoverLogo()">🗑 Remover logo</button>` : ''}
+        </div>
+      </div>`,
+    },
+    integracoes: {
+      titulo: '🔌 Integrações',
+      corpo: `<div class="fg">
+        <div class="fgp ff"><label class="fl">Token API de Placas
+          <span style="font-size:10px;color:var(--txt3);font-weight:400;margin-left:6px">
+            Cadastre-se em <a href="https://apiplacas.com.br" target="_blank" style="color:var(--acc)">apiplacas.com.br</a>
+          </span></label>
+          <input class="fi" id="emp-api-placa" value="${emp.ApiTokenPlaca||''}" placeholder="Token da API">
+        </div>
+      </div>`,
+    },
+    contas_locacao: {
+      titulo: '📒 Plano de Contas — Locação',
+      corpo: `<div style="font-size:11px;color:var(--txt3);margin-bottom:10px">
+        Contas padrão para geração automática das partidas D/C no Livro Razão de locação.
+      </div>
+      <div class="fg">
+        <div class="fgp ff"><label class="fl">Clientes — Locações a Receber <span style="font-size:10px;color:var(--txt3)">(ex: 1.1.2.001)</span></label>
+          <select class="fi" id="emp-cc-cli-loc">${_ccOpts(emp.IdContaClientesLocacao)}</select></div>
+        <div class="fgp ff"><label class="fl">Clientes — Contas a Receber Diversas <span style="font-size:10px;color:var(--txt3)">(ex: 1.1.2.002)</span></label>
+          <select class="fi" id="emp-cc-cli-div">${_ccOpts(emp.IdContaClientesDiversos)}</select></div>
+        <div class="fgp ff"><label class="fl">Receita de Juros e Multas <span style="font-size:10px;color:var(--txt3)">(ex: 3.2.1.001)</span></label>
+          <select class="fi" id="emp-cc-rec-jm">${_ccOpts(emp.IdContaReceitaMultaJuros)}</select></div>
+        <div class="fgp ff"><label class="fl">Despesa de Juros e Multas <span style="font-size:10px;color:var(--txt3)">(ex: 4.2.1.001)</span></label>
+          <select class="fi" id="emp-cc-desp-jm">${_ccOpts(emp.IdContaDespesaMultaJuros)}</select></div>
+        <div class="fgp ff"><label class="fl">Receita de Taxa de Serviço <span style="font-size:10px;color:var(--txt3)">(ex: 3.1.3.001)</span></label>
+          <select class="fi" id="emp-cc-taxa">${_ccOpts(emp.IdContaTaxaServico)}</select></div>
+      </div>`,
+    },
+    contas_veiculos: {
+      titulo: '🚗 Plano de Contas — Veículos (NBC TG 27)',
+      corpo: `<div style="font-size:11px;color:var(--txt3);margin-bottom:10px">
+        Contas específicas para lançamentos de compra de veículos. Sem configuração, o sistema usa as contas genéricas como fallback.
+      </div>
+      <div class="fg">
+        <div class="fgp ff"><label class="fl">Imobilizado / Estoque de Veículos <span style="font-size:10px;color:var(--txt3)">(Ativo)</span></label>
+          <select class="fi" id="emp-cc-imob">${_ccOpts(emp.IdContaImobilizado)}</select></div>
+        <div class="fgp ff"><label class="fl">Fornecedores de Veículos a Pagar <span style="font-size:10px;color:var(--txt3)">(Passivo — parcelado)</span></label>
+          <select class="fi" id="emp-cc-fornec-compra">${_ccOpts(emp.IdContaFornecCompra)}</select></div>
+        <div class="fgp ff"><label class="fl">Financiamentos a Pagar <span style="font-size:10px;color:var(--txt3)">(Passivo — financiamento)</span></label>
+          <select class="fi" id="emp-cc-financiamentos">${_ccOpts(emp.IdContaFinanciamentos)}</select></div>
+        <div class="fgp ff"><label class="fl">Descontos a Receber de Fornecedores <span style="font-size:10px;color:var(--txt3)">(Ativo)</span></label>
+          <select class="fi" id="emp-cc-desc-receber">${_ccOpts(emp.IdContaDescontosReceber)}</select></div>
+        <div class="fgp ff"><label class="fl">Descontos Obtidos na Compra <span style="font-size:10px;color:var(--txt3)">(Receita)</span></label>
+          <select class="fi" id="emp-cc-desc-obtidos">${_ccOpts(emp.IdContaDescontosObtidos)}</select></div>
+        <div class="fgp ff"><label class="fl">Juros sobre Financiamentos <span style="font-size:10px;color:var(--txt3)">(Despesa Financeira)</span></label>
+          <select class="fi" id="emp-cc-juros-fin">${_ccOpts(emp.IdContaJurosFinanciamento)}</select></div>
+      </div>`,
+    },
+  };
+
+  const s = secoes[secao];
+  if (!s) return;
+  openMo(s.titulo,
+    `<div style="max-height:70vh;overflow-y:auto;padding-right:4px">${s.corpo}</div>`,
+    `<button class="btn btn-s" onclick="closeMo()">Cancelar</button>
+     <button class="btn btn-p" onclick="empSalvar('${secao}')">💾 Salvar</button>`
+  );
+}
+
+async function empBuscaCep(v) {
+  const cep = v.replace(/\D/g,'');
+  if (cep.length !== 8) return;
+  try {
+    const d = await (await fetch(`https://viacep.com.br/ws/${cep}/json/`)).json();
+    if (d.erro) return;
+    const s = id => document.getElementById(id);
+    if (d.logradouro) s('emp-end').value = d.logradouro;
+    if (d.bairro)     s('emp-bairro').value = d.bairro;
+    if (d.localidade) s('emp-cidade').value = d.localidade;
+    if (d.uf) [...document.getElementById('emp-uf').options].forEach(o => { if(o.value===d.uf) o.selected=true; });
+    toast('Endereço preenchido pelo CEP');
+  } catch(e) {}
+}
+
+let _logoB64 = null, _logoMime = null;
+function empCarregarLogo(input) {
+  const file = input.files[0]; if (!file) return;
+  _logoMime = file.type;
+  const reader = new FileReader();
+  reader.onload = e => {
+    _logoB64 = e.target.result.split(',')[1];
+    document.getElementById('logo-preview').innerHTML =
+      `<img src="${e.target.result}" style="max-width:100%;max-height:100%;object-fit:contain">`;
+    toast('Imagem carregada — salve para confirmar');
+  };
+  reader.readAsDataURL(file);
+}
+function empRemoverLogo() {
+  _logoB64 = ''; _logoMime = 'image/png';
+  document.getElementById('logo-preview').innerHTML =
+    `<span style="font-size:12px;color:var(--txt3)">Sem logomarca</span>`;
+  toast('Logo removida — salve para confirmar');
+}
+
+async function empSalvar(secao) {
+  // Mapa completo: campo DB → id do elemento HTML
+  const campoMap = {
+    NomeEmpresa:       'emp-nome',       CNPJ:              'emp-cnpj',
+    InscricaoEstadual: 'emp-ie',         Email:             'emp-email',
+    Telefone:          'emp-tel',        Celular:           'emp-cel',
+    Site:              'emp-site',       CEP:               'emp-cep',
+    Endereco:          'emp-end',        Numero:            'emp-num',
+    Complemento:       'emp-comp',       Bairro:            'emp-bairro',
+    Cidade:            'emp-cidade',     Estado:            'emp-uf',
+    ApiTokenPlaca:     'emp-api-placa',
+    NomeResponsavel:   'emp-resp-nome',  CargoResponsavel:  'emp-resp-cargo',
+    CPFResponsavel:    'emp-resp-cpf',   RGResponsavel:     'emp-resp-rg',
+    TelResponsavel:    'emp-resp-tel',   EmailResponsavel:  'emp-resp-email',
+    IdContaClientesLocacao:   'emp-cc-cli-loc',
+    IdContaClientesDiversos:  'emp-cc-cli-div',
+    IdContaReceitaMultaJuros: 'emp-cc-rec-jm',
+    IdContaDespesaMultaJuros: 'emp-cc-desp-jm',
+    IdContaTaxaServico:       'emp-cc-taxa',
+    IdContaImobilizado:       'emp-cc-imob',
+    IdContaFornecCompra:      'emp-cc-fornec-compra',
+    IdContaFinanciamentos:    'emp-cc-financiamentos',
+    IdContaDescontosReceber:  'emp-cc-desc-receber',
+    IdContaDescontosObtidos:  'emp-cc-desc-obtidos',
+    IdContaJurosFinanciamento:'emp-cc-juros-fin',
+  };
+  const camposInt = new Set([
+    'IdContaClientesLocacao','IdContaClientesDiversos','IdContaReceitaMultaJuros',
+    'IdContaDespesaMultaJuros','IdContaTaxaServico','IdContaImobilizado',
+    'IdContaFornecCompra','IdContaFinanciamentos','IdContaDescontosReceber',
+    'IdContaDescontosObtidos','IdContaJurosFinanciamento'
+  ]);
+
+  // Partir dos dados existentes e sobrescrever apenas os campos presentes no modal
+  const payload = Object.assign({}, window._empData || {});
+  delete payload.ID; delete payload.UpdatedAt;
+
+  // Só atualizar campos cujo elemento existe no DOM agora (no modal aberto)
+  Object.entries(campoMap).forEach(([campo, elId]) => {
+    const el = document.getElementById(elId);
+    if (!el) return; // campo não está no modal aberto — manter valor existente
+    if (camposInt.has(campo)) {
+      payload[campo] = parseInt(el.value) || null;
+    } else {
+      payload[campo] = el.value || '';
+    }
+  });
+
+  // Logo só se foi alterada nesta sessão
+  if (_logoB64  !== null) payload.LogoBase64   = _logoB64;
+  if (_logoMime !== null) payload.LogoMimeType = _logoMime;
+
+  const r = await api('/config_empresa', {method:'PUT', body: JSON.stringify(payload)});
+  if (r.message) {
+    toast('✅ ' + r.message);
+    _logoB64 = null; _logoMime = null;
+    closeMo();
+    // Recarregar dados e atualizar cards
+    window._empData = await api('/config_empresa');
+    _empRenderCards();
+  } else {
+    toast(r.error || 'Erro ao salvar', 'er');
+  }
+}
+
+
+// ─── MODELOS DE CONTRATO ─────────────────────────────────────────────────────
+let MC = { modelos:[], planos_alug:[], planos_prot:[], contratoalug:[],
+           editId:null, subTab:'lista', previewHtml:'', previewData:null };
+
+const MC_VARS = [
+  { grupo:'Empresa',   vars:[
+    ['{{EMPRESA_NOME}}','Nome / Razão Social'],['{{EMPRESA_CNPJ}}','CNPJ'],
+    ['{{EMPRESA_IE}}','Inscrição Estadual'],['{{EMPRESA_ENDERECO}}','Endereço'],
+    ['{{EMPRESA_CIDADE}}','Cidade'],['{{EMPRESA_ESTADO}}','Estado'],
+    ['{{EMPRESA_CEP}}','CEP'],['{{EMPRESA_TELEFONE}}','Telefone'],
+    ['{{EMPRESA_CELULAR}}','Celular'],['{{EMPRESA_EMAIL}}','E-mail'],['{{EMPRESA_SITE}}','Site'],
+    ['{{EMPRESA_NUMERO}}','Número'],['{{EMPRESA_COMPLEMENTO}}','Complemento'],['{{EMPRESA_BAIRRO}}','Bairro'],
+    ['{{EMPRESA_RESPONSAVEL}}','Nome do Responsável'],['{{EMPRESA_RESPONSAVEL_CPF}}','CPF do Responsável'],
+    ['{{EMPRESA_RESPONSAVEL_RG}}','RG do Responsável'],['{{EMPRESA_RESPONSAVEL_CARGO}}','Cargo do Responsável'],
+    ['{{EMPRESA_RESPONSAVEL_TEL}}','Telefone do Responsável'],['{{EMPRESA_RESPONSAVEL_EMAIL}}','E-mail do Responsável']
+  ]},
+  { grupo:'Cliente', vars:[
+    ['{{LOCATARIO_NOME}}','Nome / Razão Social'],['{{LOCATARIO_CPF_CNPJ}}','CPF/CNPJ'],
+    ['{{LOCATARIO_ENDERECO}}','Endereço'],['{{LOCATARIO_BAIRRO}}','Bairro'],
+    ['{{LOCATARIO_CIDADE_UF}}','Cidade/UF'],['{{LOCATARIO_CEP}}','CEP'],
+    ['{{LOCATARIO_TELEFONE}}','Telefone / Celular'],['{{LOCATARIO_EMAIL}}','E-mail'],
+    ['{{LOCATARIO_CNH}}','Nº da CNH'],['{{LOCATARIO_CNH_CATEGORIA}}','Categoria da CNH'],
+    ['{{LOCATARIO_CNH_VENCIMENTO}}','Vencimento da CNH'],['{{LOCATARIO_NUMERO}}','Número'],
+    ['{{LOCATARIO_COMPLEMENTO}}','Complemento']
+  ]},
+  { grupo:'Veículo',   vars:[
+    ['{{VEICULO_PLACA}}','Placa'],['{{VEICULO_MARCA}}','Marca'],
+    ['{{VEICULO_MODELO}}','Modelo'],['{{VEICULO_COR}}','Cor'],
+    ['{{VEICULO_ANO}}','Ano Modelo'],['{{VEICULO_CHASSIS}}','Chassi'],['{{VEICULO_RENAVAN}}','Renavan']
+  ]},
+  { grupo:'Contrato',  vars:[
+    ['{{CONTRATO_NUMERO}}','Número do Contrato'],['{{CONTRATO_DATA_INICIO}}','Data Início'],
+    ['{{CONTRATO_DATA_FIM}}','Data Fim / Vencimento'],['{{CONTRATO_TIPO}}','Tipo (Mensal/Diária…)'],
+    ['{{CONTRATO_VALOR}}','Valor do Período'],['{{CONTRATO_QTD_PERIODOS}}','Qtde de Períodos'],
+    ['{{CONTRATO_KM_ENTREGA}}','KM na Entrega'],['{{CONTRATO_FRANQUIA_KM}}','Franquia KM'],
+    ['{{CONTRATO_KM_EXCEDENTE}}','Valor KM Excedente'],['{{CONTRATO_OBSERVACAO}}','Observação']
+  ]},
+  { grupo:'Plano',     vars:[
+    ['{{PLANO_NOME}}','Nome do Plano de Aluguel'],['{{PLANO_FRANQUIA_KM}}','Franquia KM do Plano'],
+    ['{{PLANO_KM_EXCEDENTE}}','KM Excedente do Plano'],['{{PROTECAO_NOME}}','Plano de Proteção'],
+    ['{{CONTRATO_VLR_PLANO}}','Valor do Plano de Aluguel'],['{{CONTRATO_VLR_PROTECAO}}','Valor da Proteção'],
+    ['{{CONTRATO_TAXA_SERVICO_PCT}}','Taxa de Serviço (%)'],['{{CONTRATO_VLR_TAXA_SERVICO}}','Valor da Taxa de Serviço'],
+    ['{{CONTRATO_DT_ENTREGA}}','Data/Hora de Entrega'],['{{CONTRATO_DT_DEVOLUCAO_PREV}}','Data/Hora Prev. Devolução'],
+    ['{{CONTRATO_DT_DEVOLUCAO_REAL}}','Data/Hora Devolução Real'],['{{ASSINATURA_LOCATARIO}}','Bloco de Assinaturas']
+  ]},
+  { grupo:'Data',      vars:[
+    ['{{DATA_HOJE}}','Data de hoje (dd/mm/aaaa)'],['{{DATA_HOJE_EXTENSO}}','Por extenso'],
+    ['{{DATA_HOJE_DIA}}','Dia'],['{{DATA_HOJE_MES_EXTENSO}}','Mês por extenso'],['{{DATA_HOJE_ANO}}','Ano']
+  ]},
+];
+
+async function modelos_contrato() {
+  const [modelos, pa, pp, ca] = await Promise.all([
+    api('/modelos_contrato'),
+    api('/planos_aluguel'),
+    api('/planos_protecao'),
+    api('/contratos_aluguel?status=Ativo')
+  ]);
+  MC.modelos = Array.isArray(modelos) ? modelos : [];
+  MC.planos_alug = Array.isArray(pa) ? pa : [];
+  MC.planos_prot = Array.isArray(pp) ? pp : [];
+  MC.contratoalug = Array.isArray(ca) ? ca : [];
+  MC.editId = null; MC.subTab = 'lista';
+  mcRender();
+}
+
+function mcRender() {
+  const c = document.getElementById('content');
+  const tabs = ['lista','editor','gerar','preview'];
+  const tabLabels = {'lista':'📋 Modelos','editor':'✏️ Editor','gerar':'⚡ Gerar','preview':'👁 Pré-visualização'};
+  const tabBar = tabs.map(t => `<button onclick="mcTab('${t}')"
+    style="padding:8px 14px;font-size:13px;border:none;background:transparent;cursor:pointer;
+    border-bottom:${MC.subTab===t?'2px solid var(--acc)':'2px solid transparent'};
+    color:${MC.subTab===t?'var(--acc)':'var(--txt2)'};font-weight:${MC.subTab===t?'600':'400'}"
+    >${tabLabels[t]}</button>`).join('');
+
+  c.innerHTML = `
+<div class="pg">
+  <div style="border-bottom:1px solid var(--bdr);margin-bottom:14px;display:flex;gap:0">${tabBar}</div>
+  <div id="mc-tab-content"></div>
+</div>`;
+  mcRenderTab();
+}
+
+function mcTab(t) { MC.subTab = t; mcRender(); }
+
+function mcRenderTab() {
+  const el = document.getElementById('mc-tab-content');
+  if (MC.subTab === 'lista')   el.innerHTML = mcHtmlLista();
+  if (MC.subTab === 'editor')  el.innerHTML = mcHtmlEditor();
+  if (MC.subTab === 'gerar')   el.innerHTML = mcHtmlGerar();
+  if (MC.subTab === 'preview') el.innerHTML = mcHtmlPreview();
+}
+
+// ── TAB LISTA ────────────────────────────────────────────────────────────────
+function mcHtmlLista() {
+  const tipos = ['Todos','Mensal','Quinzenal','Semanal','Diária'];
+  const pills = tipos.map(t => `<span class="pill${MC._filtroTipo===t?' active':''}"
+    onclick="MC._filtroTipo='${t}';mcRenderTab()">${t}</span>`).join('');
+
+  const lista = (MC.modelos||[]).filter(m =>
+    !MC._filtroTipo || MC._filtroTipo==='Todos' ||
+    m.TipoAluguel==='Todos' || m.TipoAluguel===MC._filtroTipo
+  );
+
+  const tipoCor = {Mensal:'#1a8cff',Quinzenal:'#00b894',Semanal:'#00d994',Diária:'#ffbe00',Todos:'#8884d8'};
+  const cards = lista.length ? lista.map(m => `
+    <div class="card" style="flex:1;min-width:220px;max-width:320px">
+      <div class="cb" style="padding:14px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+          <span style="font-weight:600;font-size:14px">${m.Nome}</span>
+          <span style="padding:2px 8px;border-radius:20px;font-size:11px;background:${tipoCor[m.TipoAluguel]||'#8884d8'}22;color:${tipoCor[m.TipoAluguel]||'#8884d8'}">${m.TipoAluguel}</span>
+        </div>
+        <div style="font-size:11px;color:var(--txt3);margin-bottom:4px">
+          ${m.PlanoAluguelNome ? '📋 '+m.PlanoAluguelNome : '<span style="opacity:.5">Todos os planos</span>'}
+        </div>
+        <div style="font-size:11px;color:var(--txt3);margin-bottom:10px">
+          ${m.PlanoProtecaoNome ? '🛡 '+m.PlanoProtecaoNome : ''}
+          ${m.UpdatedAt ? '<br>Atualizado: '+m.UpdatedAt.split(' ')[0].split('-').reverse().join('/') : ''}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn" onclick="mcEditarModelo(${m.ID})">✏️ Editar</button>
+          <button class="btn" onclick="mcSelecionarParaGerar(${m.ID})">⚡ Usar</button>
+          <button class="btn" style="color:#e74c3c;border-color:#e74c3c33" onclick="mcExcluir(${m.ID},'${m.Nome.replace(/'/g,"\\'")}')">🗑</button>
+        </div>
+      </div>
+    </div>`).join('')
+  : `<div style="color:var(--txt3);padding:24px;text-align:center">Nenhum modelo cadastrado. Clique em "Novo modelo" para começar.</div>`;
+
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${pills}</div>
+      <button class="btn" onclick="mcNovoModelo()">+ Novo modelo</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px">${cards}</div>`;
+}
+
+// ── TAB EDITOR ───────────────────────────────────────────────────────────────
+function mcHtmlEditor() {
+  const m = MC.editId ? (MC.modelos.find(x=>x.ID===MC.editId)||{}) : {};
+  const tipos = ['Todos','Mensal','Quinzenal','Semanal','Diária'];
+  const paOpts = MC.planos_alug.map(p=>`<option value="${p.ID}"${p.ID==m.ID_PlanoAluguel?' selected':''}>${p.Nome} (${p.TipoAluguel})</option>`).join('');
+  const ppOpts = MC.planos_prot.map(p=>`<option value="${p.ID}"${p.ID==m.ID_PlanoProtecao?' selected':''}>${p.Nome}</option>`).join('');
+
+  const varPainel = MC_VARS.map(g => `
+    <div style="margin-bottom:10px">
+      <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">${g.grupo}</div>
+      ${g.vars.map(([tag,label])=>`
+        <span title="${label}" onclick="mcInsereVar('${tag}')"
+          style="display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;
+          font-family:monospace;background:var(--bg2);color:var(--acc);
+          border:0.5px solid var(--bdr);cursor:pointer;margin:2px 1px;transition:background .1s"
+          onmouseover="this.style.background='var(--acc-bg)'" onmouseout="this.style.background='var(--bg2)'"
+          >${tag}</span>`).join('')}
+    </div>`).join('');
+
+  const conteudo = m.Conteudo || MC._rascunho || '';
+  return `
+  <div style="display:grid;grid-template-columns:1fr 230px;gap:12px;align-items:start">
+    <div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="ch"><span class="ct">${MC.editId?'Editar modelo':'Novo modelo'}</span></div>
+        <div class="cb" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px">
+          <div class="fg ff" style="grid-column:1/3"><label class="fl">Nome do modelo *</label>
+            <input class="fi" id="mc-nome" value="${m.Nome||(MC.editId?'':MC._novoTitulo)||''}">
+          </div>
+          <div class="fg"><label class="fl">Tipo de aluguel</label>
+            <select class="fi" id="mc-tipo">
+              ${tipos.map(t=>`<option${t===(m.TipoAluguel||'Todos')?' selected':''}>${t}</option>`).join('')}
+            </select>
+          </div>
+          <div class="fg"><label class="fl">Plano de aluguel</label>
+            <select class="fi" id="mc-plano-alug">
+              <option value="">Todos</option>${paOpts}
+            </select>
+          </div>
+          <div class="fg ff" style="grid-column:1/3"><label class="fl">Plano de proteção</label>
+            <select class="fi" id="mc-plano-prot">
+              <option value="">Todos</option>${ppOpts}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ch" style="display:flex;justify-content:space-between;align-items:center">
+          <span class="ct">Corpo do contrato</span>
+          <span style="font-size:11px;color:var(--txt3)">Clique nas variáveis à direita para inserir no cursor</span>
+        </div>
+        <div class="cb" style="padding:0">
+          <div style="display:flex;gap:4px;padding:6px 10px;border-bottom:1px solid var(--bdr);flex-wrap:wrap;background:var(--bg2)">
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcFmt('bold')"><b>N</b></button>
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcFmt('italic')"><i>I</i></button>
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcFmt('underline')"><u>S</u></button>
+            <span style="width:1px;background:var(--bdr);margin:0 2px"></span>
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcFmt('justifyLeft')">⬅</button>
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcFmt('justifyCenter')">↔</button>
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcFmt('justifyRight')">➡</button>
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcFmt('justifyFull')">≡</button>
+            <span style="width:1px;background:var(--bdr);margin:0 2px"></span>
+            <select onchange="mcFmtSize(this.value);this.selectedIndex=0" class="fi" style="width:auto;padding:2px 6px;font-size:12px">
+              <option value="">Tamanho</option>
+              <option value="2">Pequeno</option><option value="3" selected>Normal</option>
+              <option value="4">Médio</option><option value="5">Grande</option><option value="6">Maior</option>
+            </select>
+            <button class="btn" style="padding:2px 8px;font-size:12px" onclick="mcInserirAssinatura()">✍ Assinaturas</button>
+            <span style="width:1px;background:var(--bdr);margin:0 2px"></span>
+            <button class="btn btn-s" style="padding:2px 10px;font-size:12px" onclick="mcAbrirUploadDocx()" title="Importar documento Word como base do contrato">📎 Importar .docx</button>
+          </div>
+          <div id="mc-editor"
+            contenteditable="true"
+            style="min-height:320px;padding:16px 18px;font-size:13px;line-height:1.75;outline:none;font-family:serif;"
+            oninput="MC._rascunho=document.getElementById('mc-editor').innerHTML"
+            onkeyup="mcSalvarCursor()"
+            onmouseup="mcSalvarCursor()"
+            onblur="mcSalvarCursor()"
+          >${conteudo}</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+        <button class="btn" onclick="mcTab('lista')">Cancelar</button>
+        <button class="btn" onclick="mcSalvarModelo()">💾 Salvar modelo</button>
+      </div>
+    </div>
+
+    <div style="position:sticky;top:60px">
+      <div class="card">
+        <div class="ch"><span class="ct" style="font-size:12px">Variáveis disponíveis</span></div>
+        <div class="cb" style="padding:10px;max-height:520px;overflow-y:auto;font-size:11px">
+          ${varPainel}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function mcFmt(cmd) { document.getElementById('mc-editor')?.focus(); document.execCommand(cmd, false); }
+function mcFmtSize(v) { if(v) { document.getElementById('mc-editor')?.focus(); document.execCommand('fontSize', false, v); } }
+
+// Salva a posição do cursor no editor antes de perder o foco (ex: clicar na sidebar)
+function mcSalvarCursor() {
+  const ed = document.getElementById('mc-editor');
+  if (!ed) return;
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    MC._savedRange = sel.getRangeAt(0).cloneRange();
+  }
+}
+
+function mcInsereVar(tag) {
+  const ed = document.getElementById('mc-editor');
+  if (!ed) return;
+
+  // Restaurar a seleção salva antes de perder o foco (clique na sidebar)
+  if (MC._savedRange) {
+    ed.focus();
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(MC._savedRange);
+  } else {
+    ed.focus();
+  }
+
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount && ed.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    const span = document.createElement('span');
+    span.textContent = tag;
+    span.style.cssText = 'background:#1a8cff22;color:#1a8cff;padding:0 2px;border-radius:2px;font-size:12px;font-family:monospace';
+    range.insertNode(span);
+    // Cursor logo após a variável inserida
+    const after = document.createRange();
+    after.setStartAfter(span);
+    after.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(after);
+    MC._savedRange = after.cloneRange();
+  } else {
+    // Fallback: insere no final
+    ed.focus();
+    document.execCommand('insertHTML', false,
+      `<span style="background:#1a8cff22;color:#1a8cff;padding:0 2px;border-radius:2px;font-size:12px;font-family:monospace">${tag}</span>`);
+  }
+  MC._rascunho = ed.innerHTML;
+}
+
+function mcInseirirAssinatura() { mcInsereVar('\n\n_________________________________\nLOCATÁRIO — {{LOCATARIO_NOME}}\n\n_________________________________\nLOCATOR — {{EMPRESA_NOME}}'); }
+// ── DOCX Import ───────────────────────────────────────────────────────────────
+// Usa um <input type="file"> global no body para evitar bloqueios de contenteditable
+
+function _mcGetFileInput() {
+  let inp = document.getElementById('_mc_file_global');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.type = 'file';
+    inp.id   = '_mc_file_global';
+    inp.accept = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    inp.style.cssText = 'position:fixed;top:-999px;left:-999px;opacity:0;width:1px;height:1px';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function() {
+      const file = inp.files[0];
+      inp.value = '';
+      if (!file) return;
+      if (inp._cb) { inp._cb(file); inp._cb = null; }
+      else _mcProcessDocx(file);
+    });
+  }
+  return inp;
+}
+
+function _mcOpenPicker(callback) {
+  const inp = _mcGetFileInput();
+  inp._cb = callback || null;
+  inp.click();
+}
+
+function _mcSetupDropZone(zoneId, onFile) {
+  const dz = document.getElementById(zoneId);
+  if (!dz) return;
+  dz.addEventListener('click',    (e) => { if (e.target.id === zoneId || e.target.closest('#'+zoneId) === dz) _mcOpenPicker(onFile); });
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.style.borderColor='var(--acc)'; dz.style.background='rgba(0,217,148,.06)'; });
+  dz.addEventListener('dragleave',()  => { dz.style.borderColor='var(--bdr)'; dz.style.background='var(--bg2)'; });
+  dz.addEventListener('drop',     (e) => { e.preventDefault(); dz.style.borderColor='var(--bdr)'; dz.style.background='var(--bg2)'; const f=e.dataTransfer?.files?.[0]; if(f) onFile ? onFile(f) : _mcProcessDocx(f); });
+}
+
+// Mostrar zona de upload ao abrir editor em branco (novo modelo)
+function mcMostrarUploadDocx() {
+  const ed = document.getElementById('mc-editor');
+  if (!ed) return;
+  if (ed.innerHTML.trim() && ed.innerHTML !== '<br>') return;
+
+  ed.contentEditable = 'false';
+  ed.style.minHeight = '';
+  ed.style.padding   = '8px';
+  ed.innerHTML =
+    '<div id="mc-drop-zone" style="border:2px dashed var(--bdr);border-radius:12px;padding:52px 24px;' +
+    'text-align:center;background:var(--bg2);cursor:pointer;transition:all .2s">' +
+      '<div style="font-size:48px;margin-bottom:10px;pointer-events:none">📄</div>' +
+      '<div style="font-size:16px;font-weight:700;color:var(--txt);margin-bottom:6px;pointer-events:none">Informe o seu modelo de contrato</div>' +
+      '<div style="font-size:13px;color:var(--txt2);margin-bottom:4px;pointer-events:none">Clique para selecionar um arquivo ou arraste aqui</div>' +
+      '<div style="font-size:11px;color:var(--txt3);font-style:italic;pointer-events:none">Apenas arquivos .docx são suportados</div>' +
+    '</div>' +
+    '<div style="text-align:center;margin-top:10px;font-size:12px;color:var(--txt3)">' +
+      'Ou <span id="mc-skip-lnk" style="color:var(--acc);cursor:pointer;text-decoration:underline">pular e digitar manualmente</span>' +
+    '</div>';
+
+  setTimeout(() => {
+    _mcSetupDropZone('mc-drop-zone', null);
+    document.getElementById('mc-skip-lnk')?.addEventListener('click', mcPularUpload);
+  }, 30);
+}
+
+function mcPularUpload() {
+  const ed = document.getElementById('mc-editor');
+  if (!ed) return;
+  ed.innerHTML = '';
+  ed.contentEditable = 'true';
+  ed.style.minHeight = '320px';
+  ed.style.padding   = '16px 18px';
+  ed.focus();
+}
+
+// Processar docx: envia ao backend, converte em HTML, preenche editor
+async function _mcProcessDocx(file, afterCb) {
+  if (!file.name.toLowerCase().endsWith('.docx')) {
+    toast('Apenas .docx é suportado', 'er'); return;
+  }
+  // Spinner
+  const dz = document.getElementById('mc-drop-zone') || document.getElementById('mcm-dz');
+  if (dz) dz.innerHTML =
+    '<div style="padding:32px;text-align:center">' +
+    '<div style="font-size:32px;display:inline-block">⟳</div>' +
+    '<div style="font-size:13px;color:var(--txt2);margin-top:8px">Convertendo documento...</div></div>';
+
+  const fd = new FormData();
+  fd.append('file', file);
+  let r;
+  try {
+    const resp = await fetch('/api/modelos_contrato/importar_docx', { method:'POST', body:fd });
+    r = await resp.json();
+  } catch(err) {
+    toast('Erro de conexão: ' + err.message, 'er');
+    mcPularUpload(); return;
+  }
+
+  if (r.error) { toast(r.error, 'er'); mcPularUpload(); return; }
+
+  const ed = document.getElementById('mc-editor');
+  if (ed) {
+    ed.innerHTML = r.html || '';
+    ed.contentEditable = 'true';
+    ed.style.minHeight = '320px';
+    ed.style.padding   = '16px 18px';
+    MC._rascunho = ed.innerHTML;
+  }
+
+  let msg = '✅ ' + r.message;
+  if (r.variaveis?.length) msg += ' · ' + r.variaveis.length + ' variável(is) detectada(s): ' + r.variaveis.join(', ');
+  toast(msg);
+
+  if (typeof afterCb === 'function') afterCb();
+}
+
+// Botão "📎 Importar .docx" na toolbar do editor
+function mcAbrirUploadDocx() {
+  openMo('📎 Importar .docx',
+    '<p style="font-size:13px;color:var(--txt2);margin-bottom:12px">' +
+    'Selecione um <strong>.docx</strong> para usar como base.<br>' +
+    '<span style="font-size:11px;color:var(--dng)">⚠ O conteúdo atual do editor será substituído.</span></p>' +
+    '<div id="mcm-dz" style="border:2px dashed var(--bdr);border-radius:10px;padding:36px 24px;' +
+    'text-align:center;cursor:pointer;background:var(--bg2);transition:all .2s">' +
+      '<div style="font-size:40px;margin-bottom:8px;pointer-events:none">📄</div>' +
+      '<div style="font-size:14px;font-weight:600;color:var(--txt);pointer-events:none">Clique ou arraste o arquivo .docx aqui</div>' +
+      '<div style="font-size:11px;color:var(--txt3);margin-top:4px;font-style:italic;pointer-events:none">Apenas .docx</div>' +
+    '</div>',
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>'
+  );
+  setTimeout(() => {
+    _mcSetupDropZone('mcm-dz', (file) => _mcProcessDocx(file, closeMo));
+  }, 30);
+}
+
+function mcInserirAssinatura() {
+  const ed = document.getElementById('mc-editor');
+  if (!ed) return;
+  ed.focus();
+  document.execCommand('insertHTML', false, `
+    <div style="margin-top:48px;display:grid;grid-template-columns:1fr 1fr;gap:32px;text-align:center">
+      <div>
+        <div style="border-top:1px solid #333;padding-top:6px;font-size:12px">
+          LOCATÁRIO<br><span style="font-family:monospace;font-size:11px;color:#1a8cff">{{LOCATARIO_NOME}}</span>
+        </div>
+      </div>
+      <div>
+        <div style="border-top:1px solid #333;padding-top:6px;font-size:12px">
+          LOCADORA<br><span style="font-family:monospace;font-size:11px;color:#1a8cff">{{EMPRESA_NOME}}</span>
+        </div>
+      </div>
+    </div>`);
+}
+
+function mcNovoModelo() {
+  // Step 1: collect title + description before going to editor
+  openMo('📄 Novo Modelo de Contrato',
+    '<div class="fg">' +
+    '<div class="fgp ff"><label class="fl">Título *</label>' +
+      '<input class="fi" id="mcn-titulo" placeholder="Ex: Contrato Padrão Mensal" autofocus></div>' +
+    '<div class="fgp ff"><label class="fl">Descrição *</label>' +
+      '<textarea class="fi" id="mcn-desc" rows="3" style="resize:vertical" placeholder="Descreva brevemente o modelo..."></textarea></div>' +
+    '<div class="fgp" style="align-items:center;display:flex;gap:8px">' +
+      '<input type="checkbox" id="mcn-ativo" checked style="width:16px;height:16px"> ' +
+      '<label for="mcn-ativo" style="font-size:13px;cursor:pointer">Ativo</label></div>' +
+    '</div>',
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="mcNovoAvancar()">Avançar →</button>'
+  );
+  setTimeout(() => document.getElementById('mcn-titulo')?.focus(), 100);
+}
+
+function mcNovoAvancar() {
+  const titulo = document.getElementById('mcn-titulo')?.value?.trim();
+  if (!titulo) { toast('Informe o título do modelo', 'er'); return; }
+  const desc   = document.getElementById('mcn-desc')?.value?.trim() || '';
+  MC._novoTitulo = titulo;
+  MC._novoDesc   = desc;
+  MC.editId = null;
+  MC._rascunho = '';
+  closeMo();
+  MC.subTab = 'editor';
+  mcRender();
+  // After render, show upload step
+  setTimeout(mcMostrarUploadDocx, 80);
+}
+function mcEditarModelo(id) { MC.editId = id; MC._rascunho = null; MC.subTab = 'editor'; mcRender(); }
+function mcSelecionarParaGerar(id) { MC._gerarModeloId = id; MC.subTab = 'gerar'; mcRender(); }
+
+async function mcSalvarModelo() {
+  const nome = document.getElementById('mc-nome')?.value?.trim() || MC._novoTitulo || '';
+  if (!nome) { toast('Informe o nome do modelo','er'); return; }
+  const ed = document.getElementById('mc-editor');
+  const conteudo = ed ? ed.innerHTML : (MC._rascunho||'');
+  const payload = {
+    Nome:             nome,
+    TipoAluguel:      document.getElementById('mc-tipo')?.value || 'Todos',
+    ID_PlanoAluguel:  document.getElementById('mc-plano-alug')?.value || null,
+    ID_PlanoProtecao: document.getElementById('mc-plano-prot')?.value || null,
+    Conteudo:         conteudo,
+  };
+  let r;
+  if (MC.editId) r = await api('/modelos_contrato/'+MC.editId, {method:'PUT', body:JSON.stringify(payload)});
+  else           r = await api('/modelos_contrato', {method:'POST', body:JSON.stringify(payload)});
+  if (r.message || r.id) {
+    toast('✅ Modelo salvo');
+    MC._rascunho = null;
+    // Recarregar lista
+    const modelos = await api('/modelos_contrato');
+    MC.modelos = Array.isArray(modelos) ? modelos : [];
+    if (r.id) MC.editId = r.id;
+    MC.subTab = 'lista';
+    mcRender();
+  }
+}
+
+async function mcExcluir(id, nome) {
+  if (!confirm(`Excluir modelo "${nome}"?`)) return;
+  const r = await api('/modelos_contrato/'+id, {method:'DELETE'});
+  if (r.message) { toast('✅ Modelo excluído'); await modelos_contrato(); }
+}
+
+// ── TAB GERAR ────────────────────────────────────────────────────────────────
+function mcHtmlGerar() {
+  const mOpts = MC.modelos.map(m=>`<option value="${m.ID}"${m.ID===MC._gerarModeloId?' selected':''}>${m.Nome} (${m.TipoAluguel})</option>`).join('');
+  const caOpts = MC.contratoalug.map(c=>`<option value="${c.ID}"${c.ID===MC._gerarContratoId?' selected':''}>${c.NContratoAluguel||'#'+c.ID} — ${c.NomeCliente||''} | ${c.Placas||''}</option>`).join('')
+    || '<option value="" disabled>Nenhum contrato ativo</option>';
+  return `
+  <div class="card" style="max-width:720px">
+    <div class="ch"><span class="ct">Gerar contrato a partir de modelo</span></div>
+    <div class="cb" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="fg ff" style="grid-column:1/3">
+          <label class="fl">Modelo de contrato *</label>
+          <select class="fi" id="gen-modelo">
+            <option value="">-- selecione --</option>${mOpts}
+          </select>
+        </div>
+        <div class="fg ff" style="grid-column:1/3">
+          <label class="fl">Contrato de Locação (Ativo) *</label>
+          <select class="fi" id="gen-contrato">
+            <option value="">-- selecione --</option>${caOpts}
+          </select>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--txt3);padding:8px 12px;background:var(--bg2);border-radius:6px">
+        💡 Todos os campos da tabela de contrato, cliente, veículo e planos serão substituídos automaticamente nas variáveis do modelo. Após gerar, você poderá revisar antes de imprimir.
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn" onclick="mcTab('lista')">Cancelar</button>
+        <button class="btn" onclick="mcGerarPreview()">⚡ Gerar pré-visualização</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function mcGerarPreview() {
+  const modeloId   = document.getElementById('gen-modelo')?.value;
+  const contratoId = document.getElementById('gen-contrato')?.value;
+  if (!modeloId) { toast('Selecione um modelo','er'); return; }
+  if (!contratoId) { toast('Selecione o contrato de aluguel','er'); return; }
+  MC._gerarModeloId  = parseInt(modeloId);
+  MC._gerarContratoId = parseInt(contratoId);
+  const r = await api('/modelos_contrato/'+modeloId+'/gerar', {
+    method:'POST', body: JSON.stringify({contrato_id: parseInt(contratoId)})
+  });
+  if (r.error) { toast(r.error,'er'); return; }
+  MC.previewData = r;
+  MC.subTab = 'preview';
+  mcRender();
+}
+
+// ── TAB PREVIEW ──────────────────────────────────────────────────────────────
+function mcHtmlPreview() {
+  const d = MC.previewData;
+  if (!d) return `<div style="color:var(--txt3);padding:24px;text-align:center">
+    Nenhum contrato gerado ainda. Vá para a aba <b>Gerar</b> para criar um.</div>`;
+
+  const logoHtml = (d.logo_base64 && d.logo_base64.length > 10)
+    ? `<img src="data:${d.logo_mime||'image/png'};base64,${d.logo_base64}"
+         style="max-height:70px;max-width:200px;object-fit:contain;display:block">`
+    : `<div style="width:160px;height:60px;border:1px dashed var(--bdr);border-radius:4px;
+         display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--txt3)">
+         Sem logomarca<br><small>(Configure em ⚙️)</small></div>`;
+
+  const emp = d.empresa || {};
+  const empInfo = [emp.nome, emp.cnpj?'CNPJ: '+emp.cnpj:'', emp.endereco, emp.cidade&&emp.estado?emp.cidade+'/'+emp.estado:'', emp.telefone, emp.email]
+    .filter(Boolean).join('<br>');
+
+  const pendentes = d.variaveis_pendentes||[];
+  const alertPend = pendentes.length
+    ? `<div style="padding:8px 12px;background:#ffbe0022;border-radius:6px;font-size:12px;color:#b8860b;margin-bottom:8px">
+         ⚠️ ${pendentes.length} variável(is) não substituída(s): <code>${pendentes.join(', ')}</code>
+       </div>` : '';
+
+  const okBanner = `<div style="padding:8px 12px;background:#00d99422;border-radius:6px;font-size:12px;color:#00a070;margin-bottom:8px">
+    ✅ ${d.substituicoes||0} substituições realizadas com sucesso.
+    ${pendentes.length===0?'Todas as variáveis foram preenchidas.':''}</div>`;
+
+  return `
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px;flex-wrap:wrap">
+    <button class="btn" onclick="mcTab('gerar')">← Voltar</button>
+    <button class="btn" onclick="mcImprimir()">🖨 Imprimir</button>
+    <button class="btn" onclick="mcBaixarHTML()">💾 Baixar HTML</button>
+  </div>
+  ${okBanner}${alertPend}
+  <div id="mc-preview-doc" style="background:#fff;color:#111;border:1px solid #ddd;border-radius:8px;
+       padding:40px 48px;font-family:serif;font-size:13px;line-height:1.8;max-width:820px;margin:0 auto;
+       box-shadow:0 2px 12px #0002">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;
+         margin-bottom:28px;padding-bottom:18px;border-bottom:2px solid #1a8cff44">
+      <div>${logoHtml}</div>
+      <div style="text-align:right;font-size:11px;color:#444;line-height:1.6">${empInfo}</div>
+    </div>
+    <div>${d.conteudo||''}</div>
+  </div>`;
+}
+
+function mcImprimir() {
+  const d = MC.previewData;
+  if (!d) return;
+  const emp = d.empresa||{};
+  const logoHtml = (d.logo_base64&&d.logo_base64.length>10)
+    ? `<img src="data:${d.logo_mime||'image/png'};base64,${d.logo_base64}" style="max-height:70px;max-width:200px;object-fit:contain">`
+    : '';
+  const empInfo = [emp.nome, emp.cnpj?'CNPJ: '+emp.cnpj:'', emp.endereco,
+    emp.cidade&&emp.estado?emp.cidade+'/'+emp.estado:'', emp.telefone, emp.email]
+    .filter(Boolean).join('<br>');
+  const w = window.open('','_blank');
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Contrato</title>
+  <style>
+    @page{margin:2cm}body{font-family:serif;font-size:12pt;line-height:1.8;color:#111}
+    .header{display:flex;justify-content:space-between;align-items:flex-start;
+      border-bottom:2px solid #1a8cff44;margin-bottom:24pt;padding-bottom:12pt}
+    .emp-info{font-size:9pt;color:#444;text-align:right;line-height:1.6}
+    img{max-height:60pt;max-width:160pt;object-fit:contain}
+    @media print{button{display:none}}
+  </style></head><body>
+  <div class="header"><div>${logoHtml}</div><div class="emp-info">${empInfo}</div></div>
+  ${d.conteudo||''}
+  </body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(()=>w.print(),300);
+}
+
+function mcBaixarHTML() {
+  const d = MC.previewData;
+  if (!d) return;
+  const emp = d.empresa||{};
+  const logoHtml = (d.logo_base64&&d.logo_base64.length>10)
+    ? `<img src="data:${d.logo_mime||'image/png'};base64,${d.logo_base64}" style="max-height:70px;max-width:200px;object-fit:contain">` : '';
+  const empInfo = [emp.nome, emp.cnpj?'CNPJ: '+emp.cnpj:'', emp.endereco,
+    emp.cidade&&emp.estado?emp.cidade+'/'+emp.estado:'', emp.telefone, emp.email].filter(Boolean).join('<br>');
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Contrato</title>
+  <style>body{font-family:serif;font-size:12pt;line-height:1.8;color:#111;margin:2cm}
+  .header{display:flex;justify-content:space-between;border-bottom:2px solid #ccc;margin-bottom:24pt;padding-bottom:12pt}
+  </style></head><body>
+  <div class="header"><div>${logoHtml}</div><div style="font-size:9pt;text-align:right">${empInfo}</div></div>
+  ${d.conteudo||''}</body></html>`;
+  const blob = new Blob([html], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'contrato.html';
+  a.click();
+}
+
+// ─── IMPORTAÇÕES — CLIENTES / FORNECEDORES ───────────────────────────────────
+let IMP = {
+  step: 1,        // 1=upload  2=preview  3=resultado
+  headers: [],
+  preview: [],
+  totalRows: 0,
+  mapeamento: {}, // { col_arquivo: campo_db }
+  campos: [],
+  arquivo: null,
+  duplicados: 'pular',
+  resultado: null,
+};
+
+const IMP_TIPO_COR = {
+  ClientePF:'#1a8cff', ClientePJ:'#0f6e56',
+  FornecedorPF:'#d85a30', FornecedorPJ:'#8b5cf6', default:'#888'
+};
+
+// ─── IMPORTAÇÃO DE VEÍCULOS ───────────────────────────────────────────────────
+let IMPV = { step:1, headers:[], preview:[], totalRows:0,
+             mapeamento:{}, campos:[], arquivo:null, duplicados:'pular', resultado:null };
+</script>

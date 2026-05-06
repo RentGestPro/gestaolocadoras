@@ -1,0 +1,363 @@
+<script>
+// ── DRE Faturamento Mensal ────────────────────────────────────────────────────
+
+function dre_pg() {
+  // Inject CSS once
+  if (!document.getElementById('dre-css')) {
+    const s = document.createElement('style');
+    s.id = 'dre-css';
+    s.textContent = `
+#dre-pg-wrap .dre-card{background:var(--sur);border:0.5px solid var(--bdr);border-radius:10px;padding:14px}
+#dre-pg-wrap .dre-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+#dre-pg-wrap .dre-kpi-card{background:var(--sur);border:0.5px solid var(--bdr);border-radius:10px;padding:12px}
+#dre-pg-wrap .tbl-dre{width:100%;border-collapse:collapse;font-size:12px}
+#dre-pg-wrap .tbl-dre th{text-align:left;padding:8px 10px;font-size:10px;font-weight:700;color:var(--txt3);border-bottom:0.5px solid var(--bdr2);background:var(--bg2);white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+#dre-pg-wrap .tbl-dre td{padding:8px 10px;border-bottom:0.5px solid var(--bdr);vertical-align:middle}
+#dre-pg-wrap .tbl-dre tr:hover td{background:var(--bg2)}
+#dre-pg-wrap .tbl-dre tfoot td{font-weight:700;background:var(--bg2)}
+#dre-pg-wrap .tbl-dre .r{text-align:right}
+#dre-pg-wrap .badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600}
+#dre-pg-wrap .b-ok{background:var(--ok-bg,#d1fae5);color:var(--ok-txt,#065f46)}
+#dre-pg-wrap .b-warn{background:var(--warn-bg,#fef3c7);color:var(--warn-txt,#92400e)}
+#dre-pg-wrap .b-blue{background:var(--info-bg,#e6f1fb);color:var(--info-txt,#185fa5)}
+#dre-pg-wrap .b-gray{background:var(--bg2);color:var(--txt3)}
+#dre-pg-wrap .sec-lbl{font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+    `;
+    document.head.appendChild(s);
+  }
+
+  // Init state
+  if (!window._dreState) {
+    window._dreState = { mes: new Date().toISOString().slice(0,7), visao: 'competencia', segmento: '', data: null };
+  }
+
+  // Build page HTML
+  const today = new Date().toISOString().slice(0,7);
+  document.getElementById('content').innerHTML = `<div id="dre-pg-wrap" style="padding:16px;overflow-y:auto;height:calc(100vh - 64px)">
+  <div class="dre-card" style="margin-bottom:14px">
+    <div style="display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <label style="font-size:11px;color:var(--txt2)">Mês de referência</label>
+        <input type="month" id="dre-mes" class="fi" style="width:160px"
+          value="${_dreState.mes}" oninput="_dreState.mes=this.value">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <label style="font-size:11px;color:var(--txt2)">Visão</label>
+        <select id="dre-visao" class="fi" style="width:210px" onchange="_dreState.visao=this.value">
+          <option value="competencia"${_dreState.visao==='competencia'?' selected':''}>📅 Competência (vencimento)</option>
+          <option value="caixa"${_dreState.visao==='caixa'?' selected':''}>💰 Caixa (recebimento)</option>
+        </select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <label style="font-size:11px;color:var(--txt2)">Segmento</label>
+        <select id="dre-seg" class="fi" style="width:190px" onchange="_dreState.segmento=this.value">
+          <option value="">Todos os segmentos</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-p" onclick="dreGerar()" id="dre-btn-gerar">⚡ Gerar relatório</button>
+        <button class="btn btn-s" onclick="dreGerarPdf()" id="dre-btn-pdf" style="display:none">🖨 PDF</button>
+        <button class="btn btn-s" onclick="dreExportarCsv()" id="dre-btn-csv" style="display:none">📥 CSV</button>
+      </div>
+    </div>
+  </div>
+  <div id="dre-resultado">
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px;color:var(--txt3)">
+      <div style="font-size:40px;margin-bottom:12px">📊</div>
+      <p style="font-weight:600;margin-bottom:4px">Faturamento Mensal — DRE</p>
+      <p style="font-size:12px">Selecione o mês e clique em Gerar relatório</p>
+    </div>
+  </div>
+</div>`;
+
+  // Load segmentos
+  api('/veiculos').then(vs => {
+    if (!vs) return;
+    const segs = [...new Set((vs||[]).map(v=>v.Segmento).filter(Boolean))].sort();
+    const sel = document.getElementById('dre-seg');
+    if (!sel) return;
+    segs.forEach(s => {
+      if (!sel.querySelector(`option[value="${s}"]`))
+        sel.insertAdjacentHTML('beforeend', `<option value="${s}"${_dreState.segmento===s?' selected':''}>${s}</option>`);
+    });
+  });
+
+  // Restore previous data if exists
+  if (_dreState.data) dreRenderizar(_dreState.data);
+}
+
+// Init state on first load
+if (!window._dreState) {
+  window._dreState = { mes: new Date().toISOString().slice(0,7), visao: 'competencia', segmento: '', data: null };
+}
+document.getElementById('dre-mes').value = _dreState.mes;
+document.getElementById('dre-visao').value = _dreState.visao;
+
+async function dreGerar(){
+  const mes      = document.getElementById('dre-mes')?.value   || _dreState.mes;
+  const visao    = document.getElementById('dre-visao')?.value  || _dreState.visao;
+  const segmento = document.getElementById('dre-seg')?.value    || '';
+  _dreState.mes = mes; _dreState.visao = visao; _dreState.segmento = segmento;
+
+  if (!mes) return toast('Selecione o mês', 'er');
+
+  const btn = document.getElementById('dre-btn-gerar');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Gerando...'; }
+  document.getElementById('dre-resultado').innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:40px;color:var(--txt3);font-size:12px"><div class="spin"></div>Carregando...</div>';
+
+  const params = new URLSearchParams({ mes, visao, segmento });
+  const d = await api('/relatorio/dre?' + params.toString());
+
+  if (btn) { btn.disabled = false; btn.textContent = '⚡ Gerar relatório'; }
+  if (!d || d.error) { toast(d?.error || 'Erro ao gerar', 'er'); return; }
+
+  _dreState.data = d;
+  document.getElementById('dre-btn-pdf').style.display = '';
+  document.getElementById('dre-btn-csv').style.display = '';
+  dreRenderizar(d);
+}
+
+function dreGerarPdf(){
+  const { mes, visao, segmento } = _dreState;
+  if (!mes) return toast('Gere o relatório primeiro', 'er');
+  const params = new URLSearchParams({ mes, visao, segmento });
+  window.open('/api/relatorio/dre/pdf?' + params.toString(), '_blank');
+}
+
+function dreRenderizar(d){
+  const fmt  = v => 'R$ ' + (v||0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const fmtD = s => s ? new Date(s+'T00:00:00').toLocaleDateString('pt-BR') : '—';
+  const pct  = (v,t) => t > 0 ? ((v/t)*100).toFixed(1)+'%' : '—';
+  const [yy,mm] = d.mes.split('-');
+  const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  const mesLabel = `${meses[parseInt(mm)-1]}/${yy}`;
+  const visLabel = d.visao === 'competencia' ? '📅 Competência' : '💰 Caixa';
+  const segs = Object.keys(d.sintetico).sort();
+  const total = d.total_geral;
+  const todos_tipos = [...new Map(segs.flatMap(s => Object.keys(d.sintetico[s]).map(t=>[t,t]))).keys()];
+
+  // KPIs
+  let kpiHtml = `<div class="dre-kpi">
+    <div class="dre-kpi-card" style="border-left:3px solid var(--acc)">
+      <div class="sec-lbl">Total Faturamento</div>
+      <div style="font-size:18px;font-weight:700;color:var(--acc)">${fmt(total)}</div>
+      <div style="font-size:10px;color:var(--txt3)">${mesLabel} · ${visLabel}</div>
+    </div>
+    ${segs.map(s => {
+      const t = Object.values(d.sintetico[s]).reduce((a,b)=>a+b,0);
+      return `<div class="dre-kpi-card">
+        <div class="sec-lbl">${s}</div>
+        <div style="font-size:15px;font-weight:700">${fmt(t)}</div>
+        <div style="font-size:10px;color:var(--txt3)">${pct(t,total)}</div>
+      </div>`;
+    }).join('')}
+  </div>`;
+
+  // Sintético
+  let sinHead = `<tr><th>Tipo de Receita</th>${segs.map(s=>`<th class="r">${s}</th>`).join('')}<th class="r">Total</th><th class="r">%</th></tr>`;
+  let sinRows = todos_tipos.map(tipo => {
+    const vals = segs.map(s => d.sintetico[s][tipo]||0);
+    const tot  = vals.reduce((a,b)=>a+b, 0);
+    if (tot === 0) return '';
+    return `<tr>
+      <td>${tipo}</td>
+      ${vals.map(v => `<td class="r">${v ? fmt(v) : '<span style="color:var(--txt3)">—</span>'}</td>`).join('')}
+      <td class="r" style="font-weight:600">${fmt(tot)}</td>
+      <td class="r" style="color:var(--txt3)">${pct(tot,total)}</td>
+    </tr>`;
+  }).join('');
+  let sinFoot = `<tr>
+    <td>TOTAL GERAL</td>
+    ${segs.map(s => {
+      const t = Object.values(d.sintetico[s]).reduce((a,b)=>a+b,0);
+      return `<td class="r" style="color:var(--acc)">${fmt(t)}</td>`;
+    }).join('')}
+    <td class="r" style="color:var(--acc)">${fmt(total)}</td>
+    <td class="r">100%</td>
+  </tr>`;
+
+  let sinteticoHtml = `
+  <div class="dre-card" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div style="font-size:13px;font-weight:700">Sintético — ${mesLabel}</div>
+      <span class="badge b-blue">${visLabel}</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="tbl-dre">
+        <thead>${sinHead}</thead>
+        <tbody>${sinRows}</tbody>
+        <tfoot>${sinFoot}</tfoot>
+      </table>
+    </div>
+  </div>`;
+
+  // Analítico aluguel
+  const ar = d.analitico?.aluguel || [];
+  let arHtml = '';
+  if (ar.length) {
+    const rows = ar.map(r => {
+      const outros = (r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0);
+      const tot    = (r.VlrPlano||0)+(r.VlrProtecao||0)+(r.VlrTaxaServico||0)+(r.VlrKmAdicional||0)+outros;
+      const st     = (r.Status==='Quitado'||r.Status==='Recebido') ? 'b-ok' : 'b-warn';
+      return `<tr>
+        <td><span class="badge b-blue" style="font-size:10px">${r.Segmento||'—'}</span></td>
+        <td><strong>${r.Placa||'—'}</strong></td>
+        <td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px" title="${r.NomeCliente||''}">${r.NomeCliente||'—'}</td>
+        <td style="white-space:nowrap">${fmtD(r.Vencimento)}</td>
+        <td style="white-space:nowrap">${fmtD(r.Recebimento)}</td>
+        <td><span class="badge ${st}">${r.Status||'—'}</span></td>
+        <td class="r">${r.VlrPlano ? fmt(r.VlrPlano) : '—'}</td>
+        <td class="r">${r.VlrProtecao ? fmt(r.VlrProtecao) : '—'}</td>
+        <td class="r">${r.VlrTaxaServico ? fmt(r.VlrTaxaServico) : '—'}</td>
+        <td class="r">${r.VlrKmAdicional ? fmt(r.VlrKmAdicional) : '—'}</td>
+        <td class="r">${outros ? fmt(outros) : '—'}</td>
+        <td class="r" style="font-weight:600">${fmt(tot)}</td>
+      </tr>`;
+    }).join('');
+    const totPlano  = ar.reduce((s,r)=>s+(r.VlrPlano||0),0);
+    const totProt   = ar.reduce((s,r)=>s+(r.VlrProtecao||0),0);
+    const totServ   = ar.reduce((s,r)=>s+(r.VlrTaxaServico||0),0);
+    const totKm     = ar.reduce((s,r)=>s+(r.VlrKmAdicional||0),0);
+    const totOut    = ar.reduce((s,r)=>s+(r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0),0);
+    const totAr     = ar.reduce((s,r)=>s+(r.VlrPlano||0)+(r.VlrProtecao||0)+(r.VlrTaxaServico||0)+(r.VlrKmAdicional||0)+(r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0),0);
+    arHtml = `
+    <div class="dre-card" style="margin-bottom:14px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px">Analítico — Receitas de Locação <span style="font-size:11px;font-weight:400;color:var(--txt3)">(${ar.length} parcelas)</span></div>
+      <div style="overflow-x:auto">
+        <table class="tbl-dre">
+          <thead><tr>
+            <th>Segmento</th><th>Placa</th><th>Cliente</th>
+            <th>Vencimento</th><th>Recebimento</th><th>Status</th>
+            <th class="r">Plano</th><th class="r">Proteção</th>
+            <th class="r">Serviço</th><th class="r">KM Adic.</th>
+            <th class="r">Outros</th><th class="r">Total</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot><tr>
+            <td colspan="6">TOTAL LOCAÇÃO</td>
+            <td class="r">${fmt(totPlano)}</td><td class="r">${fmt(totProt)}</td>
+            <td class="r">${fmt(totServ)}</td><td class="r">${fmt(totKm)}</td>
+            <td class="r">${fmt(totOut)}</td>
+            <td class="r" style="color:var(--acc)">${fmt(totAr)}</td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  // Analítico outras
+  const cr = d.analitico?.cr || [];
+  const mv = d.analitico?.manual || [];
+  let outHtml = '';
+  if (cr.length || mv.length) {
+    const allOut = [
+      ...cr.map(r => ({...r, _v: d.visao==='caixa'?(r.VlrRecebido||0):(r.Valor||0), _tipo: r.Origem||'C/Receber'})),
+      ...mv.map(r => ({...r, _v: r.Valor||0, _tipo: r.Origem||'Manual', Segmento:'Outros', Placa:'—', NomeCliente:'—', Vencimento:r.DataRef, Recebimento:null, Status:'—'}))
+    ];
+    const totOut = allOut.reduce((s,r)=>s+r._v,0);
+    const rows = allOut.map(r => `<tr>
+      <td><span class="badge b-gray">${r._tipo}</span></td>
+      <td style="font-size:11px">${r.Segmento||'—'}</td>
+      <td>${r.Placa||'—'}</td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px">${r.NomeCliente||'—'}</td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px">${r.Descricao||'—'}</td>
+      <td style="white-space:nowrap">${fmtD(r.Vencimento)}</td>
+      <td style="white-space:nowrap">${fmtD(r.Recebimento)}</td>
+      <td><span class="badge ${(r.Status==='Quitado'||r.Status==='Recebido')?'b-ok':'b-warn'}">${r.Status||'—'}</span></td>
+      <td class="r" style="font-weight:600">${fmt(r._v)}</td>
+    </tr>`).join('');
+    outHtml = `
+    <div class="dre-card" style="margin-bottom:14px">
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px">Analítico — Outras Receitas <span style="font-size:11px;font-weight:400;color:var(--txt3)">(${allOut.length} lançamentos)</span></div>
+      <div style="overflow-x:auto">
+        <table class="tbl-dre">
+          <thead><tr>
+            <th>Tipo</th><th>Segmento</th><th>Placa</th><th>Cliente</th><th>Descrição</th>
+            <th>Vencimento</th><th>Recebimento</th><th>Status</th><th class="r">Valor</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot><tr>
+            <td colspan="8">TOTAL OUTRAS RECEITAS</td>
+            <td class="r" style="color:var(--acc)">${fmt(totOut)}</td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  document.getElementById('dre-resultado').innerHTML = kpiHtml + sinteticoHtml + arHtml + outHtml;
+}
+
+// Called by navigate() after loadModule('dre') — page auto-renders via HTML
+function dre_pg(){
+  // Load segmentos if not already loaded
+  const sel = document.getElementById('dre-seg');
+  if (sel && sel.options.length <= 1) {
+    api('/veiculos').then(vs => {
+      if (!vs) return;
+      const segs = [...new Set((vs||[]).map(v=>v.Segmento).filter(Boolean))].sort();
+      segs.forEach(s => {
+        if (!sel.querySelector(`option[value="${s}"]`))
+          sel.insertAdjacentHTML('beforeend', `<option value="${s}">${s}</option>`);
+      });
+    });
+  }
+}
+
+async function dreExportarCsv(){
+  if (!_dreState.data) return;
+  const d = _dreState.data;
+  const fmt = v => (v||0).toFixed(2);
+  const fmtD = s => s ? new Date(s+'T00:00:00').toLocaleDateString('pt-BR') : '';
+
+  const rows = [];
+  const [yy,mm] = d.mes.split('-');
+  const meses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  rows.push(['DRE FATURAMENTO', `${meses[parseInt(mm)-1]}/${yy}`, d.visao==='competencia'?'Competência':'Caixa']);
+  rows.push([]);
+
+  const segs = Object.keys(d.sintetico).sort();
+  const tipos = [...new Map(segs.flatMap(s=>Object.keys(d.sintetico[s]).map(t=>[t,t]))).keys()];
+  rows.push(['SINTÉTICO']);
+  rows.push(['Tipo de Receita', ...segs, 'Total']);
+  tipos.forEach(t => {
+    const vals = segs.map(s=>d.sintetico[s][t]||0);
+    const tot  = vals.reduce((a,b)=>a+b,0);
+    if (tot > 0) rows.push([t, ...vals.map(fmt), fmt(tot)]);
+  });
+  rows.push(['TOTAL', ...segs.map(s=>fmt(Object.values(d.sintetico[s]).reduce((a,b)=>a+b,0))), fmt(d.total_geral)]);
+  rows.push([]);
+
+  if (d.analitico?.aluguel?.length) {
+    rows.push(['ANALÍTICO LOCAÇÃO']);
+    rows.push(['Segmento','Placa','Modelo','Cliente','Vencimento','Recebimento','Status','Plano','Proteção','Serviço','KM Adic.','Outros','Total']);
+    d.analitico.aluguel.forEach(r => {
+      const out = (r.VlrLavagem||0)+(r.VlrAvarias||0)+(r.VlrDiariasAdicionais||0)+(r.VlrCaucao||0);
+      const tot = (r.VlrPlano||0)+(r.VlrProtecao||0)+(r.VlrTaxaServico||0)+(r.VlrKmAdicional||0)+out;
+      rows.push([r.Segmento,r.Placa,r.Modelo,r.NomeCliente,fmtD(r.Vencimento),fmtD(r.Recebimento),r.Status,
+        fmt(r.VlrPlano),fmt(r.VlrProtecao),fmt(r.VlrTaxaServico),fmt(r.VlrKmAdicional),fmt(out),fmt(tot)]);
+    });
+    rows.push([]);
+  }
+
+  const outros = [
+    ...(d.analitico?.cr||[]).map(r=>({...r,_v:d.visao==='caixa'?(r.VlrRecebido||0):(r.Valor||0),_t:r.Origem||'C/Receber'})),
+    ...(d.analitico?.manual||[]).map(r=>({...r,_v:r.Valor||0,_t:r.Origem||'Manual',Segmento:'Outros',Placa:'',NomeCliente:'',Vencimento:r.DataRef,Recebimento:'',Status:''}))
+  ];
+  if (outros.length) {
+    rows.push(['ANALÍTICO OUTRAS RECEITAS']);
+    rows.push(['Tipo','Segmento','Placa','Cliente','Descrição','Vencimento','Recebimento','Status','Valor']);
+    outros.forEach(r=>rows.push([r._t,r.Segmento||'',r.Placa||'',r.NomeCliente||'',r.Descricao||'',fmtD(r.Vencimento),fmtD(r.Recebimento),r.Status||'',fmt(r._v)]));
+  }
+
+  const csv = '\uFEFF' + rows.map(row =>
+    row.map(c => { const s=String(c||''); return s.includes(';')||s.includes('"') ? '"'+s.replace(/"/g,'""')+'"' : s; }).join(';')
+  ).join('\r\n');
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download = `DRE_${d.mes}_${d.visao}.csv`;
+  a.click();
+}
+</script>

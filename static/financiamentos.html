@@ -1,0 +1,2609 @@
+<script>
+async function exportarContratosFinanciamento() {
+  const data = await api('/contratos_financiamento');
+  exportarCSV(data, 'contratos_financiamento_' + new Date().toISOString().slice(0,10) + '.csv', []);
+}
+
+async function cadcontratos(){
+  document.getElementById('tb-actions').innerHTML =
+    '<button class="btn btn-s" onclick="exportarContratosFinanciamento()">⬇️ Exportar</button>' +
+    '<button class="btn btn-p" onclick="novoContratoFin()">+ Novo Contrato</button>';
+  let data = [];
+  try {
+    const rawData = await api('/contratos_financiamento/resumo');
+    data = Array.isArray(rawData) ? rawData : [];
+  } catch(e) {
+    document.getElementById('content').innerHTML = '<div class="fa"><div class="empty"><div class="ei">⚠️</div><p>Erro ao carregar contratos</p><p style="font-size:12px;color:var(--txt3)">'+e.message+'</p></div></div>';
+    return;
+  }
+
+  window._cfAllData = data; // cache para filtros
+
+  window._cfRenderFn = function(data) {
+  const totJProv = data.reduce((s,c)=>s+(c.juros_provisionados||0),0);
+  const totPPago = data.reduce((s,c)=>s+(c.principal_pago||0),0);
+  const totJPago = data.reduce((s,c)=>s+(c.juros_pago||0),0);
+  const totPPend = data.reduce((s,c)=>s+(c.principal_pendente||0),0);
+  const totJPend = data.reduce((s,c)=>s+(c.juros_pendente||0),0);
+  const totPend  = data.reduce((s,c)=>s+(c.total_pendente||0),0);
+  const totValor = data.reduce((s,c)=>s+(c.Valor||0),0);
+
+  const mkRow = (c) => {
+    var r = '<tr>';
+    r += '<td><strong>'+(c.NContrato||'-')+'</strong>';
+    r += '<div style="font-size:10px;color:var(--txt3)">'+(c.NProposta||'')+'</div></td>';
+    r += '<td>'+(c.Banco||'-')+'</td>';
+    r += '<td>'+fmtD(c.DataOperacao)+'</td>';
+    r += '<td>'+(c.TipoFinanciamento||'-')+'</td>';
+    r += '<td style="font-weight:600;color:var(--acc)">'+fmt(c.Valor)+'</td>';
+    r += '<td style="text-align:center">';
+    r += (c.qtde_veiculos||0);
+    if (c.placas) {
+      const ps = c.placas.split(',').slice(0,4);
+      r += '<div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center">';
+      ps.forEach(p => {
+        r += '<span style="background:rgba(0,217,148,.12);color:var(--acc);font-family:monospace;font-size:9px;'+
+             'padding:1px 4px;border-radius:3px;white-space:nowrap">' + p.trim() + '</span>';
+      });
+      if (c.placas.split(',').length > 4)
+        r += '<span style="font-size:9px;color:var(--txt3)">+' + (c.placas.split(',').length - 4) + '</span>';
+      r += '</div>';
+    }
+    r += '</td>';
+    r += '<td style="color:#f9a825;font-weight:600">'+fmt(c.juros_provisionados)+'</td>';
+    r += '<td style="color:var(--acc2)">'+fmt(c.principal_pago)+'</td>';
+    r += '<td style="color:var(--acc2)">'+fmt(c.juros_pago)+'</td>';
+    r += '<td>'+fmt(c.principal_pendente)+'</td>';
+    r += '<td style="color:#f9a825">'+fmt(c.juros_pendente)+'</td>';
+    r += '<td style="color:var(--dng);font-weight:700">'+fmt(c.total_pendente)+'</td>';
+    r += '<td>'+sBadge(c.Status)+'</td>';
+    r += '<td><div style="display:flex;gap:3px">';
+    r += '<button class="btn btn-s btn-sm" onclick="verParcelasFin('+c.ID+',&quot;'+(c.NContrato||'')+'&quot;)" title="Ver parcelas">&#128202;</button>';
+    r += '<button class="btn btn-s btn-sm" onclick="abrirVincularVeiculosContrato('+c.ID+')" title="Vincular veículos a este contrato" style="background:rgba(0,217,148,.1);border-color:rgba(0,217,148,.4)">&#x1F697;</button>';
+    r += '<button class="btn btn-s btn-sm" onclick="editContratoFin('+c.ID+')" title="Editar contrato">&#9999;</button>';
+    r += '</div></td></tr>';
+    return r;
+  }
+
+  var rows = data.length ? data.map(mkRow).join('') : '<tr><td colspan="14"><div class="empty"><div class="ei">&#128196;</div><p>Nenhum contrato</p></div></td></tr>';
+
+  var tfoot = '<tr style="background:var(--sur3);font-weight:700;font-size:11px">';
+  tfoot += '<td colspan="6" style="color:var(--txt2)">TOTAIS</td>';
+  tfoot += '<td style="color:#f9a825">'+fmt(totJProv)+'</td>';
+  tfoot += '<td style="color:var(--acc2)">'+fmt(totPPago)+'</td>';
+  tfoot += '<td style="color:var(--acc2)">'+fmt(totJPago)+'</td>';
+  tfoot += '<td>'+fmt(totPPend)+'</td>';
+  tfoot += '<td style="color:#f9a825">'+fmt(totJPend)+'</td>';
+  tfoot += '<td style="color:var(--dng)">'+fmt(totPend)+'</td>';
+  tfoot += '<td colspan="2"></td></tr>';
+
+  var thead = '<thead>';
+  thead += '<tr>';
+  thead += '<th rowspan="2">Contrato</th><th rowspan="2">Banco</th><th rowspan="2">Data Op.</th>';
+  thead += '<th rowspan="2">Tipo</th><th rowspan="2">Valor Fin.</th><th rowspan="2">Ve&#237;c.</th>';
+  thead += '<th style="background:rgba(249,168,37,.12);color:#f9a825">Juros Provisionados</th>';
+  thead += '<th colspan="2" style="background:rgba(0,217,148,.08);color:var(--acc2);text-align:center">&#9135; PAGO &#9135;</th>';
+  thead += '<th colspan="3" style="background:rgba(255,80,80,.07);color:var(--dng);text-align:center">&#9135; PENDENTE &#9135;</th>';
+  thead += '<th rowspan="2">Status</th><th rowspan="2">A&#231;&#245;es</th>';
+  thead += '</tr><tr>';
+  thead += '<th style="background:rgba(249,168,37,.08);font-size:10px;color:#f9a825">Total</th>';
+  thead += '<th style="background:rgba(0,217,148,.06);font-size:10px;color:var(--acc2)">Principal</th>';
+  thead += '<th style="background:rgba(0,217,148,.06);font-size:10px;color:var(--acc2)">Juros</th>';
+  thead += '<th style="background:rgba(255,80,80,.05);font-size:10px">Principal</th>';
+  thead += '<th style="background:rgba(255,80,80,.05);font-size:10px;color:#f9a825">Juros</th>';
+  thead += '<th style="background:rgba(255,80,80,.05);font-size:10px;color:var(--dng);font-weight:700">Total</th>';
+  thead += '</tr></thead>';
+
+  // Filtros (bancos e contratos únicos da amostra atual)
+  const bancos = [...new Set(window._cfAllData.map(c=>c.Banco).filter(Boolean))].sort();
+  const bancoOpts = '<option value="">Todos os bancos</option>' + bancos.map(b=>`<option value="${b}"${cfFiltBanco===b?' selected':''}>${b}</option>`).join('');
+  const filtBar =
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px;'+
+    'background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;padding:10px 14px">' +
+    '<div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:150px">' +
+      '<label style="font-size:10px;color:var(--txt3);font-weight:700">BANCO</label>' +
+      '<select class="fs" id="cf-f-banco" style="font-size:12px" onchange="cfAplicarFiltro()">' + bancoOpts + '</select>' +
+    '</div>' +
+    '<div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:160px">' +
+      '<label style="font-size:10px;color:var(--txt3);font-weight:700">CONTRATO / PROPOSTA</label>' +
+      '<input class="fi" id="cf-f-cont" placeholder="Buscar nº contrato ou proposta..." style="font-size:12px" oninput="cfAplicarFiltro()" value="'+cfFiltCont+'">' +
+    '</div>' +
+    '<button class="btn btn-s btn-sm" onclick="cfLimparFiltro()" style="font-size:11px;align-self:flex-end">✕ Limpar</button>' +
+    '<span style="font-size:11px;color:var(--txt3);align-self:flex-end">'+data.length+' de '+window._cfAllData.length+' contratos</span>' +
+    '</div>';
+
+  var cards = '<div class="sg" style="margin-bottom:10px">';
+  cards += '<div class="sc" style="--sc-c:var(--acc)"><div class="sc-lb">Valor Financiado</div><div class="sc-v">'+fmt(totValor)+'</div><div class="sc-i">&#127974;</div></div>';
+  cards += '<div class="sc r"><div class="sc-lb">Total Pendente</div><div class="sc-v">'+fmt(totPend)+'</div><div class="sc-i">&#128196;</div></div>';
+  cards += '<div class="sc g"><div class="sc-lb">Principal Pago</div><div class="sc-v">'+fmt(totPPago)+'</div><div class="sc-i">&#10003;</div></div>';
+  cards += '<div class="sc" style="--sc-c:#f9a825"><div class="sc-lb">Juros Pagos</div><div class="sc-v">'+fmt(totJPago)+'</div><div class="sc-i">&#128200;</div></div>';
+  cards += '<div class="sc" style="--sc-c:#f9a825"><div class="sc-lb">Juros Provisionados</div><div class="sc-v">'+fmt(totJProv)+'</div><div class="sc-i">&#128202;</div></div>';
+  cards += '</div>';
+
+  document.getElementById('content').innerHTML = '<div class="fa">' + cards + filtBar +
+    '<div class="tc"><div class="ovf"><table>' + thead +
+    '<tbody id="cf-tbody">' + rows + '</tbody>' +
+    '<tfoot>' + tfoot + '</tfoot>' +
+    '</table></div></div></div>';
+  }; // end window._cfRenderFn
+
+  window._cfRenderFn(data);
+}
+
+let cfFiltBanco = '', cfFiltCont = '';
+function cfAplicarFiltro() {
+  cfFiltBanco = document.getElementById('cf-f-banco')?.value || '';
+  cfFiltCont  = (document.getElementById('cf-f-cont')?.value || '').trim().toLowerCase();
+  const filtrado = (window._cfAllData || []).filter(c => {
+    const okBanco = !cfFiltBanco || c.Banco === cfFiltBanco;
+    const okCont  = !cfFiltCont  || (c.NContrato||'').toLowerCase().includes(cfFiltCont)
+                                 || (c.NProposta||'').toLowerCase().includes(cfFiltCont);
+    return okBanco && okCont;
+  });
+  if (window._cfRenderFn) window._cfRenderFn(filtrado);
+}
+function cfLimparFiltro() {
+  cfFiltBanco = ''; cfFiltCont = '';
+  if (window._cfRenderFn) window._cfRenderFn(window._cfAllData || []);
+}
+function fmContratoFin(d={}){return `<div class="fg">
+  <div class="fgp"><label class="fl">Nº Proposta</label><input class="fi" id="cf-prop" value="${d.NProposta||''}"></div>
+  <div class="fgp"><label class="fl">Nº Contrato</label><input class="fi" id="cf-cont" value="${d.NContrato||''}"></div>
+  <div class="fgp"><label class="fl">Banco *</label><input class="fi" id="cf-banco" value="${d.Banco||''}"></div>
+  <div class="fgp"><label class="fl">Data Operação</label><input class="fi" id="cf-dt" type="date" value="${d.DataOperacao||''}"></div>
+  <div class="fgp"><label class="fl">Tipo Financiamento</label><select class="fs" id="cf-tipo">
+    ${['FINAME','CDC','BNDES','Leasing','Capital de Giro','FNE','CARTÃO BNB','Cartão de Crédito','Outro'].map(t=>`<option${d.TipoFinanciamento===t?' selected':''}>${t}</option>`).join('')}</select></div>
+  <div class="fgp"><label class="fl">Carência (meses)</label><input class="fi" id="cf-car" type="number" value="${d.CarenciaMeses||0}"></div>
+  <div class="fgp"><label class="fl">Amortização (meses)</label><input class="fi" id="cf-amort" type="number" value="${d.AmortizacaoMeses||0}"></div>
+  <div class="fgp"><label class="fl">Data 1ª Parcela</label><input class="fi" id="cf-d1p" type="date" value="${d.Data1Parcela||''}"></div>
+  <div class="fgp"><label class="fl">Juros Efetivos (% a.a.)</label><input class="fi" id="cf-ju" type="number" step="0.01" value="${d.JurosEfetivos||0}"></div>
+  <div class="fgp"><label class="fl">Remun. Credor</label><input class="fi" id="cf-rc" type="number" step="0.01" value="${d.RemuneracaoCredor||0}"></div>
+  <div class="fgp"><label class="fl">Remun. BNDES</label><input class="fi" id="cf-rb" type="number" step="0.01" value="${d.RemuneracaoBNDES||0}"></div>
+  <div class="fgp"><label class="fl">IOF (%)</label><input class="fi" id="cf-iof" type="number" step="0.01" value="${d.IOF||0}"></div>
+  <div class="fgp"><label class="fl">Indexador</label><input class="fi" id="cf-idx" value="${d.Indexador||''}"></div>
+  <div class="fgp"><label class="fl">Valor Total (R$)</label><input class="fi" id="cf-val" type="number" step="0.01" value="${d.Valor||0}"></div>
+  <div class="fgp"><label class="fl">Qtde Itens Financiados</label><input class="fi" id="cf-qtd" type="number" value="${d.QtdeItensFin||1}"></div>
+  <div class="fgp"><label class="fl">Status</label><select class="fs" id="cf-st">
+    ${['Ativo','Quitado','Cancelado'].map(s=>`<option${d.Status===s?' selected':''}>${s}</option>`).join('')}</select></div>
+  <div class="fgp ff"><label class="fl">Observação</label><input class="fi" id="cf-obs" value="${d.Observacao||''}"></div>
+  <div style="grid-column:1/-1;font-size:10px;font-weight:700;color:var(--acc2);text-transform:uppercase;letter-spacing:.5px;padding:8px 0 4px;border-top:1px solid var(--bdr);margin-top:4px">
+    💰 Crédito Bancário — Lançamento no Livro Razão
+  </div>
+  <div style="grid-column:1/-1;font-size:11px;color:var(--txt3);margin-bottom:6px">
+    Configure a conta que recebeu o crédito do banco. Ao vincular veículos, o sistema lança automaticamente D Portador / C Financiamentos a Pagar.
+  </div>
+  <div class="fgp ff"><label class="fl">Portador / Conta que recebeu o crédito <span style="font-size:10px;color:var(--txt3)">(ex: Conta BNB Corrente)</span></label>
+    <select class="fi" id="cf-cc-credito"><option value="">⟳ Carregando portadores...</option></select></div>
+  <div class="fgp"><label class="fl">Data do Crédito Bancário</label>
+    <input class="fi" id="cf-dt-credito" type="date" value="${d.DataCreditoBancario||''}"></div>
+  <div class="fgp"><label class="fl">Valor Creditado (R$) <span style="font-size:10px;color:var(--txt3)">deixe 0 para calcular pela soma dos ValorNF</span></label>
+    <input class="fi" id="cf-vlr-creditado" type="number" step="0.01" value="${d.VlrCreditado||0}"></div>
+</div>`;}
+
+async function _populaPortadoresCF(idSelecionado, dataCredito) {
+  const sel = document.getElementById('cf-cc-credito');
+  if (!sel) return;
+  try {
+    const ports = await api('/portadores');
+    sel.innerHTML = '<option value="">— Não configurado —</option>' +
+      (ports||[]).map(p => {
+        const label = p.Portador + (p.Banco ? ' — ' + p.Banco : '');
+        const sel_  = String(p.ID) === String(idSelecionado) ? ' selected' : '';
+        return `<option value="${p.ID}"${sel_}>${label}</option>`;
+      }).join('');
+  } catch(e) {
+    sel.innerHTML = '<option value="">— Erro ao carregar portadores —</option>';
+  }
+  // Força o valor da data via JS depois que o DOM está pronto
+  // (browsers ignoram value= em type=date quando definido via innerHTML)
+  if (dataCredito) {
+    const dtEl = document.getElementById('cf-dt-credito');
+    if (dtEl) dtEl.value = dataCredito;
+  }
+}
+
+function novoContratoFin(){
+  openMo('Novo Contrato de Financiamento', fmContratoFin(),
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarContratoFin()">Salvar</button>');
+  _populaPortadoresCF(null, null);
+}
+
+async function editContratoFin(id){
+  const d = await api('/contratos_financiamento/'+id);
+  const anexos = await api('/contratos_financiamento/'+id+'/anexos');
+  _fnAnexosContId = id;
+
+  const fmtSize = b => b > 1024*1024 ? (b/1024/1024).toFixed(1)+' MB' : Math.round(b/1024)+' KB';
+  const listaHtml = (anexos||[]).map(a => `
+    <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;
+      background:var(--sur);border-radius:8px;border:1px solid var(--bdr)">
+      <span style="font-size:20px;flex-shrink:0">📄</span>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+          title="${a.NomeOriginal}">${a.NomeOriginal}</div>
+        <div style="font-size:10px;color:var(--txt3)">${fmtSize(a.Tamanho||0)} · ${(a.DataUpload||'').slice(0,10)}</div>
+      </div>
+      <a href="/api/contratos_financiamento/anexos/${a.ID}/download" target="_blank"
+        class="btn btn-s btn-sm" style="font-size:11px;padding:3px 10px;text-decoration:none">Abrir</a>
+      <button class="btn btn-d btn-sm" style="font-size:11px;padding:3px 10px"
+        onclick="fnRemoverAnexo(${a.ID})">Remover</button>
+    </div>`).join('');
+
+  const secaoAnexos = `
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-top:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div style="font-size:11px;font-weight:700;color:var(--txt2)">📎 ANEXOS DO CONTRATO (PDF)</div>
+        <span style="font-size:10px;color:var(--txt3)">Máx. 10MB por arquivo</span>
+      </div>
+      <div style="border:2px dashed var(--bdr);border-radius:8px;padding:18px;text-align:center;cursor:pointer;transition:border-color .2s;margin-bottom:10px"
+        onclick="document.getElementById('cf-pdf-input').click()"
+        ondragover="event.preventDefault();this.style.borderColor='var(--acc)'"
+        ondragleave="this.style.borderColor='var(--bdr)'"
+        ondrop="event.preventDefault();this.style.borderColor='var(--bdr)';fnAnexarPDFs(event.dataTransfer.files)">
+        <div style="font-size:22px;margin-bottom:4px">📎</div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:2px">Arraste os PDFs aqui ou clique para selecionar</div>
+        <div style="font-size:11px;color:var(--txt3)">Aceita múltiplos arquivos .pdf</div>
+      </div>
+      <input type="file" id="cf-pdf-input" accept=".pdf" multiple style="display:none"
+        onchange="fnAnexarPDFs(this.files)">
+      <div id="fn-anexos-lista" style="display:flex;flex-direction:column;gap:6px">${listaHtml}</div>
+      <div id="fn-anexos-count" style="margin-top:6px;font-size:11px;color:var(--txt3)">
+        ${(anexos||[]).length} arquivo(s) anexado(s)
+      </div>
+    </div>`;
+
+  openMo('Editar Contrato de Financiamento',
+    `<div style="max-height:80vh;overflow-y:auto;padding-right:4px">${fmContratoFin(d)}${secaoAnexos}</div>`,
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+    '<button class="btn btn-p" onclick="salvarContratoFin('+id+')">Salvar</button>');
+  _populaPortadoresCF(d.IdContaCreditoFin, d.DataCreditoBancario || null);
+}
+
+async function abrirVincularVeiculosContrato(contId) {
+  // Abre o modal de vinculação sem veículo pré-selecionado — usuário adiciona os veículos
+  const conts = await api('/contratos_financiamento');
+  _fnVeiId         = null;
+  _fnVeiData       = {};
+  _fnModo          = 'excel';
+  _fnParcelasExcel = [];
+  _contratoCache   = {};
+  conts.forEach(c => { _contratoCache[c.ID] = c; });
+  window._fnVeicsSel = [];
+
+  const opts = conts.map(c =>
+    '<option value="'+c.ID+'"'+(c.ID==contId?' selected':'')+'>'+c.NContrato+' — '+c.Banco+'</option>'
+  ).join('');
+
+  var bH = '<div style="max-height:80vh;overflow-y:auto;padding-right:4px">';
+  bH += '<div style="background:rgba(0,217,148,.07);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:12px">';
+  bH += '<strong style="color:var(--acc)">Vinculação de veículos ao contrato de financiamento</strong>';
+  bH += '<div style="margin-top:4px;color:var(--txt2)">Adicione os veículos, importe a planilha do banco e gere as parcelas.</div></div>';
+
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">CONTRATO DE FINANCIAMENTO</div>';
+  bH += '<div class="fg"><div class="fgp ff"><label class="fl">Contrato *</label>';
+  bH += '<select class="fs" id="fn-cont" onchange="fnCarregarContrato(this.value);fnCarregarAnexos(parseInt(this.value)||0)">';
+  bH += '<option value="">-- Selecione --</option>'+opts+'</select></div></div>';
+  bH += '<div class="fg" style="margin-top:8px">';
+  bH += '<div class="fgp"><label class="fl">Data 1ª Parcela</label><input class="fi" id="fn-dt" type="date"></div>';
+  bH += '<div class="fgp"><label class="fl">Observação</label><input class="fi" id="fn-obs" placeholder="Observações"></div>';
+  bH += '</div></div>';
+
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2)">🚛 VEÍCULOS DO CONTRATO</div>';
+  bH += '<button class="btn btn-s btn-sm" onclick="fnAbrirSelecionarVeiculo()" style="font-size:11px">+ Adicionar Veículo</button>';
+  bH += '</div>';
+  bH += '<div id="fn-veics-lista" style="display:flex;flex-direction:column;gap:6px"></div>';
+  bH += '<div id="fn-rateio-info" style="margin-top:8px;font-size:10px;color:var(--txt3)"></div>';
+  bH += '</div>';
+
+  bH += '<div style="display:flex;gap:8px;margin-bottom:10px">';
+  bH += '<button id="btn-modo-excel"  onclick="fnMudarModo(\'excel\')"  class="btn btn-p" style="flex:1;font-size:12px">&#128202; Importar Planilha Excel</button>';
+  bH += '<button id="btn-modo-manual" onclick="fnMudarModo(\'manual\')" class="btn btn-s" style="flex:1;font-size:12px">&#9997;&#65039; Lan&ccedil;amento Manual</button>';
+  bH += '</div>';
+
+  // Painel Excel
+  bH += '<div id="fn-painel-excel">';
+  bH += '<div style="background:rgba(249,168,37,.06);border:1px solid rgba(249,168,37,.25);border-radius:10px;padding:14px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:#f9a825;margin-bottom:6px">IMPORTAR PLANILHA DO BANCO</div>';
+  bH += '<input type="file" id="fn-excel-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="fnLerPlanilha(this)">';
+  bH += '<button class="btn btn-p" style="font-size:12px" onclick="document.getElementById(\'fn-excel-file\').click()">📂 Selecionar Planilha</button>';
+  bH += '<span id="fn-excel-nome" style="font-size:11px;color:var(--txt3);margin-left:10px"></span>';
+  bH += '<div id="fn-excel-preview"></div></div></div>';
+
+  // Painel Manual
+  bH += '<div id="fn-painel-manual" style="display:none">';
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">VALORES E PRAZOS</div>';
+  bH += '<div class="fg">';
+  bH += '<div class="fgp"><label class="fl">Valor Financiado (R$) *</label><input class="fi" id="fn-val" type="number" step="0.01" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Carência (meses)</label><input class="fi" id="fn-carencia" type="number" min="0" value="0" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Amortização (meses) *</label><input class="fi" id="fn-amort" type="number" min="1" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Juros Efetivos %a.m.</label><input class="fi" id="fn-juros" type="number" step="0.001" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '</div></div><div id="fn-preview"></div></div>';
+  bH += '</div>';
+
+  const fH = '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>' +
+             '<button class="btn btn-p" id="fn-btn-gerar" onclick="salvarFinanciamento()">Gerar Parcelas</button>';
+  openMo('🚛 Vincular Veículos ao Financiamento', bH, fH);
+
+  setTimeout(() => {
+    fnRenderVeicsSel();
+    const contEl = document.getElementById('fn-cont');
+    if (contEl) {
+      fnCarregarContrato(contId.toString());
+      fnCarregarAnexos(contId);
+    }
+  }, 150);
+}
+
+async function salvarContratoFin(id){
+  const p = {
+    NProposta:$('cf-prop').value, NContrato:$('cf-cont').value,
+    Banco:$('cf-banco').value, DataOperacao:$('cf-dt').value,
+    TipoFinanciamento:$('cf-tipo').value,
+    CarenciaMeses:parseInt($('cf-car').value)||0,
+    AmortizacaoMeses:parseInt($('cf-amort').value)||0,
+    Data1Parcela:$('cf-d1p').value||null,
+    JurosEfetivos:parseFloat($('cf-ju').value)||0,
+    RemuneracaoCredor:parseFloat($('cf-rc').value)||0,
+    RemuneracaoBNDES:parseFloat($('cf-rb').value)||0,
+    IOF:parseFloat($('cf-iof').value)||0,
+    Indexador:$('cf-idx').value,
+    Valor:parseFloat($('cf-val').value)||0,
+    QtdeItensFin:parseInt($('cf-qtd').value)||1,
+    Status:$('cf-st').value,
+    Observacao:$('cf-obs').value,
+    IdContaCreditoFin: parseInt(document.getElementById('cf-cc-credito')?.value)||null,
+    DataCreditoBancario: document.getElementById('cf-dt-credito')?.value || null,
+    VlrCreditado: parseFloat(document.getElementById('cf-vlr-creditado')?.value)||0,
+  };
+  if(!p.Banco) return toast('Banco é obrigatório','er');
+  const r = await api(id ? '/contratos_financiamento/'+id : '/contratos_financiamento',
+    {method: id ? 'PUT' : 'POST', body: JSON.stringify(p)});
+  closeMo(); toast(r.message||'Salvo'); cadcontratos();
+}
+
+async function cadveiculofinanciado(){
+  document.getElementById('tb-actions').innerHTML=`<button class="btn btn-p" onclick="novoFinanciamento()">+ Vincular Veículo</button>`;
+  const data=await api('/financiamentos');
+  const rows=data.map(f=>`<tr>
+    <td><strong>${f.Placa||'—'}</strong> <span style="color:var(--txt2)">${f.Modelo||''} ${f.Marca||''}</span></td>
+    <td>${f.NContrato||'—'}</td>
+    <td>${f.AmortizacaoMeses||'—'} meses</td>
+    <td style="color:var(--acc);font-weight:600">${fmt(f.ValorTotal)}</td>
+    <td>${fmt(f.VlrParcela)}/mês</td>
+    <td>${fmtD(f.DataVencimento)}</td>
+    <td>${f.Obs||'—'}</td></tr>`).join('')||'<tr><td colspan="7"><div class="empty"><div class="ei">🚗</div><p>Nenhum financiamento</p></div></td></tr>';
+  document.getElementById('content').innerHTML=`<div class="fa"><div class="tc"><div class="ovf">
+    <table><thead><tr><th>Veículo</th><th>Contrato</th><th>Prazo</th><th>Valor Total</th><th>Parcela</th><th>1ª Venc.</th><th>Obs</th></tr></thead>
+      <tbody>${rows}</tbody></table></div></div></div>`;
+}
+// ── Abrir modal Financiamento (chamado após salvar veículo com 'Financiado') ──
+// ─── MODAL FINANCIAMENTO ─────────────────────────────────────────────────────
+// Modo: 'excel' ou 'manual'
+let _fnModo = 'excel';
+let _fnParcelasExcel = [];  // linhas importadas da planilha
+let _fnVeiId = null, _fnVeiData = {};
+let _contratoCache = {};
+
+
+async function abrirModalFinanciamento(veiId, veiData) {
+  const veiLabel = veiData
+    ? (veiData.Placa||'(sem placa)') + ' — ' + (veiData.Marca||'') + ' ' + (veiData.Modelo||'')
+    : 'ID ' + veiId;
+  const valorRef = veiData ? (veiData.Valor||0) : 0;
+
+  window._fnEscolhaVeiId   = veiId;
+  window._fnEscolhaVeiData = veiData;
+
+  var corpo =
+    '<div style="text-align:center;padding:8px 0">' +
+    '<div style="font-size:13px;font-weight:700;color:var(--txt);margin-bottom:6px">' + veiLabel + '</div>' +
+    '<div style="font-size:12px;color:var(--txt3);margin-bottom:20px">' +
+      'Valor: <strong>R$ ' + valorRef.toLocaleString('pt-BR',{minimumFractionDigits:2}) + '</strong>' +
+    '</div>' +
+    '<div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap">' +
+
+    '<div onclick="fnEscolhaVincular()" style="cursor:pointer;flex:1;min-width:200px;max-width:260px;' +
+    'background:rgba(0,217,148,.07);border:2px solid rgba(0,217,148,.3);' +
+    'border-radius:12px;padding:18px 16px;transition:border-color .2s" ' +
+    'onmouseover="this.style.borderColor=\'var(--acc)\'" ' +
+    'onmouseout="this.style.borderColor=\'rgba(0,217,148,.3)\'">' +
+      '<div style="font-size:28px;margin-bottom:8px">&#128202;</div>' +
+      '<div style="font-weight:700;color:var(--acc);font-size:13px;margin-bottom:6px">Vincular agora</div>' +
+      '<div style="font-size:11px;color:var(--txt2)">Tenho a planilha do banco.<br>Importar parcelas agora.</div>' +
+    '</div>' +
+
+    '<div onclick="fnEscolhaPendente()" style="cursor:pointer;flex:1;min-width:200px;max-width:260px;' +
+    'background:rgba(249,168,37,.07);border:2px solid rgba(249,168,37,.3);' +
+    'border-radius:12px;padding:18px 16px;transition:border-color .2s" ' +
+    'onmouseover="this.style.borderColor=\'#f9a825\'" ' +
+    'onmouseout="this.style.borderColor=\'rgba(249,168,37,.3)\'">' +
+      '<div style="font-size:28px;margin-bottom:8px">&#9203;</div>' +
+      '<div style="font-weight:700;color:#f9a825;font-size:13px;margin-bottom:6px">Deixar pendente</div>' +
+      '<div style="font-size:11px;color:var(--txt2)">Contrato ainda não chegou.<br>Vincular depois quando receber.</div>' +
+    '</div>' +
+
+    '</div></div>';
+
+  openMo('Veiculo Financiado — O que deseja fazer?', corpo,
+    '<button class="btn btn-s" onclick="closeMo()">Fechar</button>');
+}
+
+async function fnEscolhaVincular() {
+  const veiId   = window._fnEscolhaVeiId;
+  const veiData = window._fnEscolhaVeiData;
+  closeMo();
+  await new Promise(r => setTimeout(r, 250));
+  await _abrirModalFinDirect(veiId, veiData);
+}
+
+async function fnEscolhaPendente() {
+  closeMo();
+  toast('Veiculo salvo como pendente de contrato');
+  atualizarBadgePendentes();
+  await new Promise(r => setTimeout(r, 400));
+  navigate('veiculos_pendentes_fin');
+}
+
+
+async function _abrirModalFin(veiId, veiDataStr) {
+  let veiData;
+  try { veiData = JSON.parse(veiDataStr); } catch(e) { veiData = window._pendVeiData?.[veiId] || {}; }
+  await _abrirModalFinDirect(veiId, veiData);
+}
+
+async function _abrirModalFinDirect(veiId, veiData, contIdPresel) {
+  const conts = await api('/contratos_financiamento');
+  _fnVeiId         = veiId;
+  _fnVeiData       = veiData || {};
+  _fnModo          = 'excel';
+  _fnParcelasExcel = [];
+  _contratoCache   = {};
+  conts.forEach(c => { _contratoCache[c.ID] = c; });
+
+  const valorRef  = veiData ? (veiData.Valor || 0) : 0;
+  const idContPre = contIdPresel != null ? contIdPresel : (veiData ? (veiData.IDContrato || 0) : 0);
+
+  // Lista de veículos selecionados para o contrato (estado global)
+  // Começa com o veículo atual — usa ValorNF se disponível
+  window._fnVeicsSel = veiId ? [{
+    id     : veiId,
+    placa  : veiData.Placa || '(sem placa)',
+    label  : ((veiData.Marca||'') + ' ' + (veiData.Modelo||'')).trim(),
+    valor  : veiData.ValorNF > 0 ? veiData.ValorNF : valorRef,
+    valorNF: veiData.ValorNF || 0,
+    valorLiq: valorRef,
+  }] : [];
+
+  const opts = conts.map(c =>
+    '<option value="'+c.ID+'"'+(c.ID==idContPre?' selected':'')+'>'+c.NContrato+' — '+c.Banco+'</option>'
+  ).join('');
+
+  // ── Corpo do modal ────────────────────────────────────────────────────────
+  var bH = '<div style="max-height:80vh;overflow-y:auto;padding-right:4px">';
+
+  // Info do veículo principal
+  if (veiData && veiId) {
+    const vLabel = (veiData.Placa||'(sem placa)') + ' — ' + ((veiData.Marca||'')+' '+(veiData.Modelo||'')).trim();
+    bH += '<div style="background:rgba(0,217,148,.07);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:12px">';
+    bH += '<strong style="color:var(--acc)">Veículo principal:</strong> '+vLabel;
+    bH += ' &nbsp;·&nbsp; <span style="color:var(--txt2)">Valor: <strong style="color:var(--acc)">R$ '+valorRef.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</strong></span></div>';
+  }
+
+  // Bloco contrato
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">CONTRATO DE FINANCIAMENTO</div>';
+  bH += '<div class="fg"><div class="fgp ff"><label class="fl">Contrato *</label>';
+  bH += '<select class="fs" id="fn-cont" onchange="fnContratoSelecionado(this.value)">';
+  bH += '<option value="">-- Selecione --</option>'+opts+'</select></div></div>';
+  bH += '<div class="fg" style="margin-top:8px">';
+  bH += '<div class="fgp"><label class="fl">Data 1ª Parcela</label><input class="fi" id="fn-dt" type="date"></div>';
+  bH += '<div class="fgp"><label class="fl">Observação</label><input class="fi" id="fn-obs" placeholder="Observações"></div>';
+  bH += '</div></div>';
+
+  // ── Bloco de veículos do contrato ──────────────────────────────────────────
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2)">🚛 VEÍCULOS DO CONTRATO</div>';
+  bH += '<button class="btn btn-s btn-sm" onclick="fnAbrirSelecionarVeiculo()" style="font-size:11px">+ Adicionar Veículo</button>';
+  bH += '</div>';
+  bH += '<div id="fn-veics-lista" style="display:flex;flex-direction:column;gap:6px"></div>';
+  bH += '<div id="fn-rateio-info" style="margin-top:8px;font-size:10px;color:var(--txt3)"></div>';
+  bH += '</div>';
+
+  // Abas modo
+  bH += '<div style="display:flex;gap:8px;margin-bottom:10px">';
+  bH += '<button id="btn-modo-excel"  onclick="fnMudarModo(\'excel\')"  class="btn btn-p" style="flex:1;font-size:12px">&#128202; Importar Planilha Excel</button>';
+  bH += '<button id="btn-modo-manual" onclick="fnMudarModo(\'manual\')" class="btn btn-s" style="flex:1;font-size:12px">&#9997;&#65039; Lan&ccedil;amento Manual</button>';
+  bH += '</div>';
+
+  // Painel Excel
+  bH += '<div id="fn-painel-excel">';
+  bH += '<div style="background:rgba(249,168,37,.06);border:1px solid rgba(249,168,37,.25);border-radius:10px;padding:14px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:#f9a825;margin-bottom:6px">IMPORTAR PLANILHA DO BANCO</div>';
+  bH += '<div id="fn-rateio-modo" style="background:rgba(0,217,148,.08);border:1px solid rgba(0,217,148,.2);border-radius:6px;padding:6px 10px;font-size:10px;color:var(--txt2);margin-bottom:10px">';
+  bH += '🔍 Modo de rateio será detectado automaticamente:<br>';
+  bH += '<span style="color:var(--acc)">• Coluna Placa na planilha →</span> valores exatos por veículo&nbsp;&nbsp;';
+  bH += '<span style="color:#f9a825">• Sem Placa →</span> rateio proporcional pelo valor';
+  bH += '</div>';
+  bH += '<p style="font-size:11px;color:var(--txt2);margin:0 0 10px">Selecione o arquivo Excel (.xlsx / .xls / .csv).<br>';
+  bH += 'Colunas: <strong>Parcela, Principal, Juros, Total, Vencimento</strong> (+ Placa para rateio exato)</p>';
+  bH += '<input type="file" id="fn-excel-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="fnLerPlanilha(this)">';
+  bH += '<button class="btn btn-s" style="font-size:12px" onclick="document.getElementById(\'fn-excel-file\').click()">&#128194; Selecionar arquivo</button>';
+  bH += '<span id="fn-excel-nome" style="font-size:11px;color:var(--txt3);margin-left:10px"></span>';
+  bH += '</div>';
+  bH += '<div id="fn-excel-preview"></div></div>';
+
+  // Painel Manual
+  bH += '<div id="fn-painel-manual" style="display:none">';
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">VALORES E PRAZOS</div>';
+  bH += '<div class="fg">';
+  bH += '<div class="fgp"><label class="fl">Valor Financiado (R$) *</label><input class="fi" id="fn-val" type="number" step="0.01" value="'+(valorRef||'')+'" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Carência (meses)</label><input class="fi" id="fn-carencia" type="number" min="0" value="0" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Parc. Juros Carência</label><input class="fi" id="fn-car-parcelas" type="number" min="1" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Amortização (meses) *</label><input class="fi" id="fn-amort" type="number" min="1" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '</div></div>';
+  bH += '<div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--acc2);margin-bottom:8px">TAXAS (% ao mês)</div>';
+  bH += '<div class="fg">';
+  bH += '<div class="fgp"><label class="fl">Juros Efetivos %a.m.</label><input class="fi" id="fn-juros" type="number" step="0.001" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Remun. Credor %a.m.</label><input class="fi" id="fn-credor" type="number" step="0.001" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl">Remun. BNDES %a.m.</label><input class="fi" id="fn-bndes" type="number" step="0.001" value="" oninput="fnPreviewParcelas()"></div>';
+  bH += '<div class="fgp"><label class="fl" style="color:var(--acc)">Taxa Total %a.m.</label><input class="fi" id="fn-taxa-total" readonly style="background:rgba(26,140,255,.08);color:var(--acc2);font-weight:700"></div>';
+  bH += '</div></div><div id="fn-preview"></div></div>';
+  bH += '</div>';
+
+  // Anexos block
+  bH += '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:10px">';
+  bH += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">';
+  bH += '<div style="font-size:11px;font-weight:700;color:var(--txt2)">📎 ANEXOS DO CONTRATO (PDF)</div>';
+  bH += '<span style="font-size:10px;color:var(--txt3)">Máx. 10MB por arquivo</span></div>';
+  bH += '<div id="fn-dropzone" style="border:2px dashed var(--bdr);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:border-color .2s;margin-bottom:10px"';
+  bH += ' onclick="document.getElementById(\'fn-pdf-input\').click()"';
+  bH += ' ondragover="event.preventDefault();this.style.borderColor=\'var(--acc)\'"';
+  bH += ' ondragleave="this.style.borderColor=\'var(--bdr)\'"';
+  bH += ' ondrop="event.preventDefault();this.style.borderColor=\'var(--bdr)\';fnAnexarPDFs(event.dataTransfer.files)">';
+  bH += '<div style="font-size:24px;margin-bottom:4px">📎</div>';
+  bH += '<div style="font-size:13px;font-weight:600;margin-bottom:2px">Arraste PDFs aqui ou clique para selecionar</div>';
+  bH += '<div style="font-size:11px;color:var(--txt3)">Aceita múltiplos arquivos .pdf</div></div>';
+  bH += '<input type="file" id="fn-pdf-input" accept=".pdf" multiple style="display:none" onchange="fnAnexarPDFs(this.files)">';
+  bH += '<div id="fn-anexos-lista" style="display:flex;flex-direction:column;gap:6px"></div>';
+  bH += '<div id="fn-anexos-count" style="margin-top:6px;font-size:11px;color:var(--txt3)">Nenhum anexo</div>';
+  bH += '</div>';
+
+  var fH = '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>';
+  fH += '<button class="btn btn-p" id="fn-btn-gerar" onclick="salvarFinanciamento()">Gerar Parcelas</button>';
+  openMo('📊 Vincular Veículo(s) a Financiamento', bH, fH);
+
+  // Renderizar lista de veículos após abrir modal
+  setTimeout(() => {
+    fnRenderVeicsSel();
+    // Load existing anexos if contract is pre-selected
+    const contId = document.getElementById('fn-cont')?.value;
+    if (contId) fnCarregarAnexos(parseInt(contId));
+    if (idContPre) {
+      const sel = document.getElementById('fn-cont');
+      if (sel) { sel.value = idContPre; fnContratoSelecionado(idContPre); }
+    }
+  }, 100);
+}
+
+// ── Renderiza lista de veículos selecionados no modal ─────────────────────────
+function fnRenderVeicsSel() {
+  const lista = document.getElementById('fn-veics-lista');
+  const info  = document.getElementById('fn-rateio-info');
+  if (!lista) return;
+
+  const veics = window._fnVeicsSel || [];
+  if (!veics.length) {
+    lista.innerHTML = '<div style="color:var(--txt3);font-size:11px;text-align:center;padding:8px">Nenhum veículo selecionado</div>';
+    if (info) info.textContent = '';
+    return;
+  }
+
+  const totalValor = veics.reduce((s,v) => s + (v.valor||0), 0);
+
+  lista.innerHTML = veics.map((v, idx) => {
+    const pct = totalValor > 0 ? ((v.valor||0) / totalValor * 100).toFixed(1) : (100/veics.length).toFixed(1);
+    return '<div style="display:flex;align-items:center;gap:8px;background:var(--sur3);border:1px solid var(--bor);border-radius:6px;padding:6px 10px">'+
+      '<span style="background:rgba(0,217,148,.12);color:var(--acc);font-family:monospace;font-weight:700;padding:2px 8px;border-radius:4px;font-size:12px;white-space:nowrap">'+
+        (v.placa||'SEM PLACA')+'</span>'+
+      '<span style="flex:1;font-size:11px;color:var(--txt2)">'+v.label+'</span>'+
+      '<div style="text-align:right;min-width:120px">'+
+        '<div style="font-size:11px;color:var(--acc);font-weight:600">R$ '+(v.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</div>'+
+        '<div style="font-size:10px;color:var(--txt3)">'+pct+'% do contrato</div>'+
+        (v.valorNF>0 && v.valorLiq>0 && v.valorNF!==v.valorLiq ?
+          '<div style="margin-top:3px;display:flex;gap:3px;justify-content:flex-end">'+
+            '<button style="font-size:9px;padding:1px 5px;border-radius:3px;border:1px solid '+
+              (v.valor===v.valorNF?'var(--acc)':'var(--bdr)')+';background:'+(v.valor===v.valorNF?'rgba(0,217,148,.15)':'none')+
+              ';cursor:pointer;color:'+(v.valor===v.valorNF?'var(--acc)':'var(--txt3)')+'" '+
+              'onclick="fnUsarValor('+idx+',\'nf\')">NF</button>'+
+            '<button style="font-size:9px;padding:1px 5px;border-radius:3px;border:1px solid '+
+              (v.valor===v.valorLiq?'var(--acc2)':'var(--bdr)')+';background:'+(v.valor===v.valorLiq?'rgba(26,140,255,.12)':'none')+
+              ';cursor:pointer;color:'+(v.valor===v.valorLiq?'var(--acc2)':'var(--txt3)')+'" '+
+              'onclick="fnUsarValor('+idx+',\'liq\')">Líq.</button>'+
+          '</div>' : '')+
+      '</div>'+
+      '<div style="min-width:70px;text-align:center">'+
+        '<input class="fi" style="width:90px;padding:3px 6px;font-size:11px;text-align:right" type="number" step="0.01" value="'+
+          (v.valor||0).toFixed(2)+'" onchange="fnAlterarValorVei('+idx+',this.value)" title="Ajustar valor para rateio">'+
+      '</div>'+
+      (veics.length > 1 ?
+        '<button style="background:none;border:none;color:var(--dng);cursor:pointer;font-size:14px;padding:0 4px" onclick="fnRemoverVei('+idx+')" title="Remover">✕</button>'
+      : '')+
+    '</div>';
+  }).join('');
+
+  // Info de rateio
+  if (info) {
+    if (veics.length === 1) {
+      info.innerHTML = '<span style="color:var(--acc2)">✓ 1 veículo — parcelas individuais (sem rateio)</span>';
+    } else {
+      info.innerHTML = '<span style="color:#f9a825">⚖️ '+veics.length+' veículos — rateio automático proporcional ao valor. '+
+        'Se a planilha tiver coluna "Placa", usará valores exatos.</span>';
+    }
+  }
+}
+
+function fnUsarValor(idx, tipo) {
+  if (!window._fnVeicsSel) return;
+  const v = window._fnVeicsSel[idx];
+  if (!v) return;
+  v.valor = tipo === 'nf' ? (v.valorNF || v.valor) : (v.valorLiq || v.valor);
+  fnRenderVeicsSel();
+}
+
+function fnAlterarValorVei(idx, val) {
+  if (!window._fnVeicsSel) return;
+  window._fnVeicsSel[idx].valor = parseFloat(val) || 0;
+  fnRenderVeicsSel();
+  // Atualizar feedback de validação se planilha já foi importada
+  if (_fnParcelasExcel.length) {
+    const totalPrincipal = _fnParcelasExcel.reduce((s,p) => s + (p.principal||0), 0);
+    const prev = document.getElementById('fn-excel-preview');
+    if (prev) {
+      // Remove banner anterior de validação e insere novo ao final
+      const banners = prev.querySelectorAll('[data-validacao]');
+      banners.forEach(b => b.remove());
+      const html = fnValidacaoValoresHtml(totalPrincipal);
+      if (html) {
+        const div = document.createElement('div');
+        div.setAttribute('data-validacao','1');
+        div.innerHTML = html;
+        prev.appendChild(div);
+      }
+    }
+  }
+}
+
+function fnRemoverVei(idx) {
+  if (!window._fnVeicsSel) return;
+  window._fnVeicsSel.splice(idx, 1);
+  fnRenderVeicsSel();
+}
+
+// ── Ao selecionar contrato: carregar veículos já vinculados ───────────────────
+async function fnContratoSelecionado(contId) {
+  if (!contId) return;
+  const ct = _contratoCache[parseInt(contId)];
+  if (ct) {
+    // Preencher campos do contrato
+    const set = (eid, val) => { const el = $(eid); if (el && val != null) el.value = val; };
+    set('fn-juros',    ct.JurosEfetivos     || 0);
+    set('fn-credor',   ct.RemuneracaoCredor || 0);
+    set('fn-bndes',    ct.RemuneracaoBNDES  || 0);
+    set('fn-carencia', ct.CarenciaMeses     || 0);
+    set('fn-amort',    ct.AmortizacaoMeses  || '');
+    set('fn-dt',       ct.Data1Parcela      || '');
+    fnAtualizarTaxaTotal();
+    fnPreviewParcelas();
+  }
+
+  // Buscar veículos já vinculados a este contrato
+  try {
+    const veics = await api('/veiculos?contrato_id='+contId);
+    if (veics && veics.length) {
+      // Adicionar veículos do contrato que ainda não estão na lista
+      const idsJaPresentes = new Set((window._fnVeicsSel||[]).map(v=>v.id));
+      for (const v of veics) {
+        if (!idsJaPresentes.has(v.ID)) {
+          (window._fnVeicsSel = window._fnVeicsSel||[]).push({
+            id   : v.ID,
+            placa: v.Placa || '(sem placa)',
+            label: ((v.Marca||'')+' '+(v.Modelo||'')).trim(),
+            valor: v.Valor || 0,
+          });
+        }
+      }
+      fnRenderVeicsSel();
+    }
+  } catch(e) {}
+}
+
+// ── Abre seletor de veículos para adicionar ao contrato ───────────────────────
+async function fnAbrirSelecionarVeiculo() {
+  const todos = await api('/veiculos');
+  const idsJa = new Set((window._fnVeicsSel||[]).map(v=>v.id));
+  window._fnVeisAll = todos.filter(v => !idsJa.has(v.ID));
+  window._fnVeisModoTodos = false; // padrão: apenas pendentes
+
+  function _aplicarFiltro() {
+    const soTodos = window._fnVeisModoTodos;
+    return (window._fnVeisAll||[]).filter(v =>
+      soTodos ? true :
+        v.CondicaoPagamento === 'Financiado' &&
+        (!v.StatusFin || v.StatusFin === 'Pendente' || v.StatusFin === '')
+    );
+  }
+
+  window._fnVeisDisp = _aplicarFiltro();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'fn-vei-overlay';
+  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);z-index:2000;display:flex;align-items:center;justify-content:center';
+  overlay.innerHTML =
+    '<div style="background:var(--sur);border:1px solid var(--bor);border-radius:12px;width:min(700px,95vw);max-height:80vh;display:flex;flex-direction:column">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--bor)">'+
+        '<div style="font-size:14px;font-weight:700">&#x1F50D; Selecionar Ve&iacute;culo</div>'+
+        '<button id="fn-vei-close" style="background:none;border:none;color:var(--txt3);font-size:20px;cursor:pointer">&#x2715;</button>'+
+      '</div>'+
+      '<div style="padding:10px 14px;border-bottom:1px solid var(--bor);display:flex;gap:8px;align-items:center">'+
+        '<input class="fi" id="fn-vei-busca" placeholder="&#x1F50D; Buscar placa, modelo..." style="flex:1">'+
+        '<label style="display:flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap;cursor:pointer">'+
+          '<input type="checkbox" id="fn-vei-todos" onchange="fnToggleVeiTodos(this.checked)">'+
+          'Todos os veículos'+
+        '</label>'+
+      '</div>'+
+      '<div style="overflow-y:auto;flex:1;padding:4px 0">'+
+        '<table id="fn-vei-tb" style="width:100%;font-size:12px">'+
+          '<thead><tr style="background:var(--sur2)"><th style="padding:6px 14px">Placa</th><th>Modelo</th><th>Ano</th><th>Valor NF</th><th>Status</th></tr></thead>'+
+          '<tbody id="fn-vei-rows"></tbody>'+
+        '</table>'+
+      '</div>'+
+    '</div>';
+  document.body.appendChild(overlay);
+
+  document.getElementById('fn-vei-close').onclick = () => overlay.remove();
+  overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+  document.getElementById('fn-vei-busca').addEventListener('input', e => fnFiltrarVeisAdd(e.target.value));
+
+  // Mostrar aviso se não há pendentes
+  const pendentes = _aplicarFiltro();
+  if (!pendentes.length) {
+    const chk = document.getElementById('fn-vei-todos');
+    if (chk) { chk.checked = true; window._fnVeisModoTodos = true; }
+  }
+  window._fnVeisDisp = _aplicarFiltro();
+  fnRenderVeisRows(window._fnVeisDisp);
+  setTimeout(() => document.getElementById('fn-vei-busca')?.focus(), 100);
+}
+
+function fnToggleVeiTodos(checked) {
+  window._fnVeisModoTodos = checked;
+  const idsJa = new Set((window._fnVeicsSel||[]).map(v=>v.id));
+  const todos = window._fnVeisAll || [];
+  window._fnVeisDisp = todos.filter(v =>
+    !idsJa.has(v.ID) && (
+      checked ? true :
+        v.CondicaoPagamento === 'Financiado' &&
+        (!v.StatusFin || v.StatusFin === 'Pendente' || v.StatusFin === '')
+    )
+  );
+  const q = document.getElementById('fn-vei-busca')?.value || '';
+  fnFiltrarVeisAdd(q);
+}
+
+function fnRenderVeisRows(lista) {
+  const tbody = document.getElementById('fn-vei-rows');
+  if (!tbody) return;
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--txt3);padding:12px">Nenhum ve&iacute;culo encontrado</td></tr>';
+    return;
+  }
+  tbody.innerHTML = '';
+  lista.forEach(v => {
+    const tr = document.createElement('tr');
+    tr.style.cursor = 'pointer';
+    const vlrExib = v.ValorNF > 0 ? v.ValorNF : (v.Valor||0);
+    const stCor = {Disponivel:'var(--acc)',Locado:'#e53935',Manutencao:'#f9a825','A venda':'var(--acc2)',Financiado:'#7c4dff',Pendente:'#f9a825',Vinculado:'var(--txt3)',Inativo:'var(--txt3)'}[v.StatusFin||v.Status]||'var(--txt3)';
+    const stLabel = v.StatusFin && v.StatusFin!=='' ? v.StatusFin : (v.Status||'—');
+    tr.innerHTML =
+      '<td style="padding:6px 14px"><span style="background:rgba(0,217,148,.12);color:var(--acc);font-family:monospace;font-weight:700;padding:2px 8px;border-radius:4px">'+(v.Placa||'&#x2014;')+'</span></td>'+
+      '<td>'+((v.Marca||'')+' '+(v.Modelo||'')).trim()+'</td>'+
+      '<td style="color:var(--txt2)">'+(v.AnoModelo||v.AnoFab||'&#x2014;')+'</td>'+
+      '<td style="color:var(--acc);font-weight:600;text-align:right">R$&nbsp;'+vlrExib.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+      '<td><span style="color:'+stCor+';font-size:11px;font-weight:600">'+stLabel+'</span></td>';
+    tr.addEventListener('click', () => {
+      fnSelecionarVeiAdd(v.ID, v.Placa||'(sem placa)', ((v.Marca||'')+' '+(v.Modelo||'')).trim(), v.ValorNF>0?v.ValorNF:(v.Valor||0), v.ValorNF||0, v.Valor||0);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function fnFiltrarVeisAdd(q) {
+  const all  = window._fnVeisDisp || [];
+  const ql   = q.toLowerCase();
+  const idsJa = new Set((window._fnVeicsSel||[]).map(v=>v.id));
+  const filt = (q
+    ? all.filter(v =>
+        (v.Placa||'').toLowerCase().includes(ql) ||
+        (v.Modelo||'').toLowerCase().includes(ql) ||
+        (v.Marca||'').toLowerCase().includes(ql))
+    : all
+  ).filter(v => !idsJa.has(v.ID));
+  fnRenderVeisRows(filt);
+}
+
+function fnSelecionarVeiAdd(id, placa, label, valor, valorNF=0, valorLiq=0) {
+  window._fnVeicsSel = window._fnVeicsSel || [];
+  if (!window._fnVeicsSel.find(v => v.id === id)) {
+    window._fnVeicsSel.push({ id, placa, label, valor, valorNF, valorLiq });
+    fnRenderVeicsSel();
+  }
+  document.getElementById('fn-vei-overlay')?.remove();
+  toast('&#x2713; ' + placa + ' adicionado');
+}
+
+
+async function atualizarBadgePendentes() {
+  try {
+    const p = await api('/veiculos/pendentes_fin');
+    const nb = document.getElementById('nb-pendentes');
+    if (nb) nb.textContent = p.length > 0 ? p.length : '';
+  } catch(e) {}
+}
+
+
+function fnMudarModo(modo) {
+  _fnModo = modo;
+  const isExcel = modo === 'excel';
+  document.getElementById('fn-painel-excel').style.display  = isExcel ? '' : 'none';
+  document.getElementById('fn-painel-manual').style.display = isExcel ? 'none' : '';
+  document.getElementById('btn-modo-excel').className  = 'btn ' + (isExcel ? 'btn-p' : 'btn-s');
+  document.getElementById('btn-modo-manual').className = 'btn ' + (isExcel ? 'btn-s' : 'btn-p');
+  const btn = document.getElementById('fn-btn-gerar');
+  if (btn) btn.textContent = isExcel ? 'Importar e Gerar Parcelas' : 'Gerar Parcelas';
+}
+
+function fnLerPlanilha(input) {
+  const file = input.files[0];
+  if (!file) return;
+  document.getElementById('fn-excel-nome').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, {type:'array', cellDates:true});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, {defval:''});
+      fnProcessarPlanilha(rows);
+    } catch(err) {
+      toast('Erro ao ler planilha: ' + err.message, 'er');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function fnNormalizarCol(obj) {
+  // Normaliza chaves: remove acentos, espaços, caixa
+  const map = {};
+  Object.keys(obj).forEach(k => {
+    const norm = k.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    map[norm] = obj[k];
+  });
+  return map;
+}
+
+function fnParseValor(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return v;
+  return parseFloat(String(v).replace(/[^0-9,.-]/g,'').replace(',','.')) || 0;
+}
+
+function fnParseData(v) {
+  if (!v) return '';
+  if (v instanceof Date) {
+    return v.toISOString().slice(0,10);
+  }
+  const s = String(v).trim();
+  // dd/mm/yyyy
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (m) return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  // yyyy-mm-dd
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0,10);
+  // Excel serial number
+  if (/^\d+$/.test(s)) {
+    const d = XLSX.SSF.parse_date_code(parseInt(s));
+    if (d) return d.y+'-'+String(d.m).padStart(2,'0')+'-'+String(d.d).padStart(2,'0');
+  }
+  return s;
+}
+
+function fnProcessarPlanilha(rows) {
+  if (!rows || !rows.length) { toast('Planilha vazia ou sem dados', 'er'); return; }
+
+  _fnParcelasExcel = [];
+  const erros = [];
+
+  rows.forEach((row, idx) => {
+    const r = fnNormalizarCol(row);
+    // Mapear colunas flexivelmente
+    const parcela   = r['parcela']   || r['parc']    || r['nro']    || (idx+1);
+    const placa     = r['placa']     || r['veiculo'] || r['vehicle']|| '';
+    const principal = fnParseValor(r['principal'] || r['amortizacao'] || r['amort'] || r['vlrprincipal'] || 0);
+    const juros     = fnParseValor(r['juros']     || r['vlrjuros']  || r['juro']   || 0);
+    const total     = fnParseValor(r['total']     || r['totalparcela'] || r['vlrtotal'] || (principal + juros));
+    const vencStr   = r['vencimento'] || r['venc'] || r['data'] || r['datadevencimento'] || '';
+    const vencimento = fnParseData(vencStr);
+
+    if (!vencimento && !principal) return; // pular linhas vazias
+
+    _fnParcelasExcel.push({ parcela, placa, principal, juros, total, vencimento });
+  });
+
+  if (!_fnParcelasExcel.length) {
+    toast('Nenhuma linha válida encontrada na planilha', 'er');
+    return;
+  }
+
+  // Renderizar preview
+  const totalPrincipal = _fnParcelasExcel.reduce((s,p)=>s+p.principal,0);
+  const totalJuros     = _fnParcelasExcel.reduce((s,p)=>s+p.juros,0);
+  const totalGeral     = _fnParcelasExcel.reduce((s,p)=>s+p.total,0);
+  const nCar  = _fnParcelasExcel.filter(p=>String(p.parcela).toLowerCase().startsWith('car')).length;
+  const nAmort = _fnParcelasExcel.length - nCar;
+
+  let rows_html = _fnParcelasExcel.slice(0, 8).map(p =>
+    '<tr>' +
+    '<td>'+p.parcela+'</td>' +
+    '<td style="color:var(--txt3);font-size:10px">'+p.placa+'</td>' +
+    '<td style="color:var(--acc2)">R$ '+p.principal.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+    '<td style="color:#f9a825">R$ '+p.juros.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+    '<td style="font-weight:600">R$ '+p.total.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+    '<td>'+fnFmtData(p.vencimento)+'</td>'+
+    '</tr>'
+  ).join('');
+
+  if (_fnParcelasExcel.length > 8)
+    rows_html += '<tr><td colspan="6" style="color:var(--txt3);text-align:center">... mais '+(_fnParcelasExcel.length-8)+' parcelas ...</td></tr>';
+
+  rows_html += '<tr style="background:var(--sur3);font-weight:700;font-size:11px">'+
+    '<td colspan="2">TOTAL ('+_fnParcelasExcel.length+' parcelas)</td>'+
+    '<td style="color:var(--acc2)">R$ '+totalPrincipal.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+    '<td style="color:#f9a825">R$ '+totalJuros.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+    '<td style="color:var(--dng)">R$ '+totalGeral.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+    '<td></td></tr>';
+
+  document.getElementById('fn-excel-preview').innerHTML =
+    '<div style="margin-top:8px;font-size:11px;color:var(--txt2);margin-bottom:6px">'+
+    '<strong style="color:var(--acc)">'+_fnParcelasExcel.length+' parcelas</strong> importadas' +
+    (nCar ? ' ('+nCar+' carência + '+nAmort+' amortização)' : '') + '</div>'+
+    '<div style="overflow-x:auto"><table class="tbl" style="font-size:11px;width:100%">'+
+    '<thead><tr><th>Parcela</th><th>Placa</th><th>Principal</th><th>Juros</th><th>Total</th><th>Vencimento</th></tr></thead>'+
+    '<tbody>'+rows_html+'</tbody></table></div>'
+    + fnValidacaoValoresHtml(totalPrincipal);
+
+  toast(_fnParcelasExcel.length + ' parcelas carregadas — confira e clique em Importar', 'ok');
+}
+
+// Exibe feedback visual da validação de valores (chamado ao importar planilha e ao alterar valores dos veículos)
+function fnValidacaoValoresHtml(totalPrincipalPlanilha) {
+  const veics = window._fnVeicsSel || [];
+  if (!veics.length || !totalPrincipalPlanilha) return '';
+  const totalVeics = veics.reduce((s,v) => s + (v.valor||0), 0);
+  const diferenca  = totalPrincipalPlanilha - totalVeics;
+  const difAbs     = Math.abs(diferenca);
+  const TOLERANCIA = 1.00;
+
+  if (difAbs === 0) {
+    return '<div style="margin-top:8px;padding:7px 12px;background:rgba(0,217,148,.1);border:1px solid rgba(0,217,148,.3);border-radius:6px;font-size:11px;color:var(--acc)">'+
+      '✅ Valores conferem — Veículos: R$ '+totalVeics.toLocaleString('pt-BR',{minimumFractionDigits:2})+
+      ' = Planilha (Principal): R$ '+totalPrincipalPlanilha.toLocaleString('pt-BR',{minimumFractionDigits:2})+'</div>';
+  }
+  if (difAbs <= TOLERANCIA) {
+    return '<div style="margin-top:8px;padding:7px 12px;background:rgba(249,168,37,.08);border:1px solid rgba(249,168,37,.35);border-radius:6px;font-size:11px;color:#b8860b">'+
+      '⚠ Diferença de R$ '+difAbs.toLocaleString('pt-BR',{minimumFractionDigits:2})+
+      ' (arredondamento) — será ajustada automaticamente no último veículo ao gerar.</div>';
+  }
+  return '<div style="margin-top:8px;padding:7px 12px;background:rgba(231,76,60,.08);border:1px solid rgba(231,76,60,.35);border-radius:6px;font-size:11px;color:#c0392b">'+
+    '✗ Valores incompatíveis — Veículos: R$ '+totalVeics.toLocaleString('pt-BR',{minimumFractionDigits:2})+
+    ' | Planilha (Principal): R$ '+totalPrincipalPlanilha.toLocaleString('pt-BR',{minimumFractionDigits:2})+
+    ' | Diferença: R$ '+difAbs.toLocaleString('pt-BR',{minimumFractionDigits:2})+
+    ' — Ajuste os valores dos veículos antes de gerar.</div>';
+}
+
+function fnFmtData(s) {
+  if (!s) return '—';
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[3]+'/'+m[2]+'/'+m[1] : s;
+}
+
+function fnCarregarContrato(id) {
+  if (!id) return;
+  const ct = _contratoCache[id];
+  if (!ct) return;
+  const set = (eid, val) => { const el = $(eid); if (el && val != null) el.value = val; };
+  set('fn-juros',    ct.JurosEfetivos     || 0);
+  set('fn-credor',   ct.RemuneracaoCredor || 0);
+  set('fn-bndes',    ct.RemuneracaoBNDES  || 0);
+  set('fn-carencia', ct.CarenciaMeses     || 0);
+  set('fn-amort',    ct.AmortizacaoMeses  || '');
+  set('fn-dt',       ct.Data1Parcela      || '');
+  fnAtualizarTaxaTotal();
+  fnPreviewParcelas();
+}
+
+function fnAtualizarTaxaTotal() {
+  const j = parseFloat($('fn-juros')?.value)  || 0;
+  const c = parseFloat($('fn-credor')?.value) || 0;
+  const b = parseFloat($('fn-bndes')?.value)  || 0;
+  const el = $('fn-taxa-total'); if (el) el.value = (j+c+b).toFixed(4)+'%';
+  return (j + c + b) / 100;
+}
+
+function fnPreviewParcelas() {
+  fnAtualizarTaxaTotal();
+  const prev = document.getElementById('fn-preview'); if (!prev) return;
+  const val   = parseFloat($('fn-val')?.value)    || 0;
+  const amort = parseInt($('fn-amort')?.value)     || 0;
+  const car   = parseInt($('fn-carencia')?.value)  || 0;
+  const taxa  = fnAtualizarTaxaTotal();
+  const d1    = $('fn-dt')?.value;
+  if (!val || !amort) { prev.innerHTML = ''; return; }
+
+  const parcPrinc = (val / amort).toFixed(2);
+  let saldo = val, rows = '';
+  const d0 = d1 ? new Date(d1+'T00:00:00') : new Date();
+
+  const carParcelas = parseInt($('fn-car-parcelas')?.value) || car || 0;
+  const jurosCar = saldo * taxa * car;
+  const vlrJCarc = carParcelas > 0 ? jurosCar / carParcelas : jurosCar;
+  for (let i = 0; i < Math.min(carParcelas,3); i++) {
+    const venc = new Date(d0); venc.setMonth(d0.getMonth()+i);
+    const j = vlrJCarc.toFixed(2);
+    rows += '<tr><td style="color:var(--txt3)">Car.'+(i+1)+'/'+carParcelas+'</td><td>—</td>'+
+      '<td style="color:#f9a825">R$ '+Number(j).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+      '<td>R$ '+Number(j).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+      '<td>'+venc.toLocaleDateString('pt-BR')+'</td></tr>';
+  }
+  if (carParcelas > 3) rows += '<tr><td colspan="5" style="color:var(--txt3);text-align:center">... mais '+(carParcelas-3)+' parcelas de carência ...</td></tr>';
+
+  for (let i = 0; i < Math.min(amort,3); i++) {
+    const venc = new Date(d0); venc.setMonth(d0.getMonth()+car+i);
+    const j = (saldo*taxa).toFixed(2);
+    const tot = (Number(parcPrinc)+Number(j)).toFixed(2);
+    rows += '<tr><td>'+(i+1)+'/'+amort+'</td><td style="color:var(--acc2)">R$ '+Number(parcPrinc).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+      '<td style="color:#f9a825">R$ '+Number(j).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+      '<td style="font-weight:600">R$ '+Number(tot).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</td>'+
+      '<td>'+venc.toLocaleDateString('pt-BR')+'</td></tr>';
+    saldo -= Number(parcPrinc);
+  }
+  if (amort > 3) rows += '<tr><td colspan="5" style="color:var(--txt3);text-align:center">... mais '+(amort-3)+' parcelas de amortização ...</td></tr>';
+
+  prev.innerHTML = '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:6px">Preview: '+
+    '<span style="color:var(--acc)">'+car+'</span> carência + '+
+    '<span style="color:var(--acc2)">'+amort+'</span> amortização = <strong>'+(car+amort)+' parcelas</strong></div>'+
+    '<div style="overflow-x:auto"><table class="tbl" style="font-size:11px;width:100%">'+
+    '<thead><tr><th>Parcela</th><th>Principal</th><th>Juros</th><th>Total</th><th>Vencimento</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table></div>';
+}
+
+async function salvarFinanciamento() {
+  const contId  = parseInt($('fn-cont')?.value) || 0;
+  const veics   = window._fnVeicsSel || [];
+  const d1      = $('fn-dt')?.value || '';
+  const obs     = $('fn-obs')?.value || '';
+
+  if (!contId) return toast('Selecione o contrato', 'er');
+  if (!veics.length) return toast('Adicione ao menos um veículo', 'er');
+
+  const btn = document.getElementById('fn-btn-gerar');
+  if (btn) { btn.disabled = true; btn.textContent = '⟳ Processando...'; }
+
+  const veicsPayload = veics.map(v => ({ id: v.id, valor: v.valor || 0 }));
+
+  // ── Modo Excel ─────────────────────────────────────────────────────────────
+  if (_fnModo === 'excel') {
+    if (!_fnParcelasExcel.length) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Gerar Parcelas'; }
+      return toast('Nenhuma planilha importada', 'er');
+    }
+
+    // ── Validação: soma dos valores dos veículos vs total Principal da planilha ──
+    const totalPrincipalPlanilha = _fnParcelasExcel.reduce((s,p) => s + (p.principal||0), 0);
+    const totalValorVeics        = veics.reduce((s,v) => s + (v.valor||0), 0);
+    const diferenca              = Math.abs(totalPrincipalPlanilha - totalValorVeics);
+    const TOLERANCIA_CENTAVOS    = 1.00; // até R$ 1,00 de dispersão ajustamos automaticamente
+
+    if (diferenca > TOLERANCIA_CENTAVOS) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Gerar Parcelas'; }
+      return toast(
+        `Valores incompatíveis — Veículos: R$ ${totalValorVeics.toLocaleString('pt-BR',{minimumFractionDigits:2})} ` +
+        `vs Planilha (Principal): R$ ${totalPrincipalPlanilha.toLocaleString('pt-BR',{minimumFractionDigits:2})} ` +
+        `(diferença: R$ ${diferenca.toLocaleString('pt-BR',{minimumFractionDigits:2})})`, 'er');
+    }
+
+    // Ajuste automático de centavos: redistribuir diferença no último veículo
+    if (diferenca > 0 && diferenca <= TOLERANCIA_CENTAVOS && veics.length > 0) {
+      const sinal = totalPrincipalPlanilha > totalValorVeics ? 1 : -1;
+      veicsPayload[veicsPayload.length - 1].valor =
+        Math.round((veicsPayload[veicsPayload.length - 1].valor + sinal * diferenca) * 100) / 100;
+    }
+
+    const payload = {
+      IDContrato : contId,
+      veiculos   : veicsPayload,
+      ID_Veiculo : veics.length === 1 ? veics[0].id : null,
+      DataInicio : d1 || new Date().toISOString().slice(0,10),
+      Obs        : obs,
+      TipoBem    : 'Veiculo',
+      parcelas   : _fnParcelasExcel,
+    };
+
+    const r = await api('/financiamentos/gerar_parcelas_excel', { method:'POST', body:JSON.stringify(payload) });
+    if (btn) { btn.disabled = false; btn.textContent = 'Gerar Parcelas'; }
+
+    if (r && r.message) {
+      closeMo();
+      const modoStr = r.modo === 'por_placa'
+        ? '✅ Valores exatos por placa'
+        : '⚖️ Rateio proporcional pelo valor';
+      toast(r.message + ' · ' + modoStr);
+      atualizarBadgePendentes();
+      veiculos_pendentes_fin();
+    } else {
+      toast('Erro: ' + (r?.error || 'desconhecido'), 'er');
+    }
+    return;
+  }
+
+  // ── Modo Manual ────────────────────────────────────────────────────────────
+  const val   = parseFloat($('fn-val')?.value)    || 0;
+  const amort = parseInt($('fn-amort')?.value)    || 0;
+  const car   = parseInt($('fn-carencia')?.value) || 0;
+  if (!val)   { if(btn){btn.disabled=false;btn.textContent='Gerar Parcelas';} return toast('Informe o valor financiado', 'er'); }
+  if (!amort) { if(btn){btn.disabled=false;btn.textContent='Gerar Parcelas';} return toast('Informe os meses de amortização', 'er'); }
+
+  // Modo manual: gera individualmente para cada veículo proporcional ao valor
+  const totalValor = veics.reduce((s,v) => s+(v.valor||0), 0) || val;
+  let totalGeradas = 0;
+  let erros = 0;
+
+  for (const vei of veics) {
+    const pct    = totalValor > 0 ? (vei.valor||0) / totalValor : 1/veics.length;
+    const vlrVei = veics.length === 1 ? val : Math.round(val * pct * 100) / 100;
+
+    const p = {
+      IDContrato        : contId,
+      ID_Veiculo        : vei.id,
+      ValorPrincipal    : vlrVei,
+      AmortizacaoMeses  : amort,
+      CarenciaMeses     : car,
+      NParcelasCarencia : parseInt($('fn-car-parcelas')?.value) || car || 0,
+      DataInicio        : d1 || new Date().toISOString().slice(0,10),
+      JurosEfetivos     : parseFloat($('fn-juros')?.value)  || 0,
+      RemuneracaoCredor : parseFloat($('fn-credor')?.value) || 0,
+      RemuneracaoBNDES  : parseFloat($('fn-bndes')?.value)  || 0,
+      TipoBem           : 'Veiculo',
+      Obs               : obs,
+    };
+
+    const r = await api('/financiamentos/gerar_parcelas', { method:'POST', body:JSON.stringify(p) });
+    if (r && r.message) {
+      // Marcar vinculado
+      await api('/veiculos/'+vei.id+'/marcar_vinculado', { method:'POST', body:JSON.stringify({IDContrato:contId}) });
+      totalGeradas++;
+    } else {
+      erros++;
+    }
+  }
+
+  if (btn) { btn.disabled = false; btn.textContent = 'Gerar Parcelas'; }
+  closeMo();
+  if (totalGeradas > 0) toast('Parcelas geradas para '+totalGeradas+' veículo(s)' + (erros?' ('+erros+' com erro)':''));
+  else toast('Erro ao gerar parcelas', 'er');
+  atualizarBadgePendentes();
+  veiculos_pendentes_fin();
+}
+
+
+
+
+// ─── VEÍCULOS PENDENTES FINANCIAMENTO ────────────────────────────────────────
+async function veiculos_pendentes_fin() {
+  document.getElementById('tb-actions').innerHTML =
+    '<a href="/api/financiamentos/modelo_excel" class="btn btn-s" style="text-decoration:none" download>' +
+    '&#x1F4E5; Baixar Planilha Modelo</a>';
+  const [pendentes, conts] = await Promise.all([
+    api('/veiculos/pendentes_fin'),
+    api('/contratos_financiamento')
+  ]);
+
+  // Atualizar badge
+  const nb = document.getElementById('nb-pendentes');
+  if (nb) nb.textContent = pendentes.length > 0 ? pendentes.length : '';
+
+  if (!pendentes.length) {
+    document.getElementById('content').innerHTML =
+      '<div class="fa"><div class="empty" style="margin-top:60px">'+
+        '<div class="ei">✅</div>'+
+        '<p style="font-size:15px;font-weight:700;color:var(--acc)">Nenhum veículo pendente!</p>'+
+        '<p style="font-size:12px;color:var(--txt3)">Todos os veículos financiados já estão vinculados a contratos.</p>'+
+      '</div></div>';
+    return;
+  }
+
+  const contOpts = conts.map(c => '<option value="'+c.ID+'">'+c.NContrato+' — '+c.Banco+'</option>').join('');
+
+  const cards = pendentes.map(v => {
+    const dias = v.DataChegada
+      ? Math.floor((new Date() - new Date(v.DataChegada)) / 86400000)
+      : null;
+    const diasStr = dias !== null
+      ? (dias === 0 ? 'Chegou hoje' : 'há '+dias+' dia'+(dias>1?'s':''))
+      : '';
+
+    return '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:12px;padding:16px 18px;margin-bottom:12px">'+
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">'+
+
+        '<div style="flex:1;min-width:200px">'+
+          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'+
+            (v.Placa
+              ? '<span style="background:rgba(0,217,148,.12);color:var(--acc);font-family:monospace;font-weight:700;padding:3px 10px;border-radius:5px;font-size:13px">'+v.Placa+'</span>'
+              : '<span style="color:var(--txt3);font-size:12px">Sem placa</span>')+
+            '<span style="font-weight:700;font-size:13px;color:var(--txt)">'+v.Marca+' '+v.Modelo+'</span>'+
+          '</div>'+
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--txt2)">'+
+            (v.Chassis ? '<span>Chassi: <strong style="font-family:monospace">'+v.Chassis+'</strong></span>' : '')+
+            '<span>Ano: <strong>'+(v.AnoModelo||v.AnoFab||'—')+'</strong></span>'+
+            '<span style="color:var(--acc);font-weight:600">NF: R$ '+((v.ValorNF||v.Valor)||0).toLocaleString('pt-BR',{minimumFractionDigits:2})+'</span>'+
+            (v.VlrDesconto>0?'<span style="color:#f9a825;font-size:10px"> (-R$ '+v.VlrDesconto.toLocaleString('pt-BR',{minimumFractionDigits:2})+' desc.)</span>':'')+
+            (diasStr ? '<span style="color:var(--txt3)">'+diasStr+'</span>' : '')+
+          '</div>'+
+          // Select contrato inline
+          '<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
+            '<select class="fs" id="sel-cont-'+v.ID+'" style="flex:1;min-width:200px;max-width:320px;font-size:12px">'+
+              '<option value="">— Selecionar contrato —</option>'+contOpts+
+            '</select>'+
+          '</div>'+
+        '</div>'+
+
+        '<div style="display:flex;flex-direction:column;gap:8px;min-width:160px">'+
+          '<button class="btn btn-p" style="font-size:12px" onclick="vincularPendente('+v.ID+')">'+
+            '📊 Vincular e Importar Planilha'+
+          '</button>'+
+          '<button class="btn btn-s" style="font-size:11px;color:var(--txt3)" onclick="editVeiculo('+v.ID+')">'+
+            '✏️ Editar Veículo'+
+          '</button>'+
+        '</div>'+
+
+      '</div>'+
+    '</div>';
+  }).join('');
+
+  document.getElementById('content').innerHTML =
+    '<div class="fa">'+
+    '<div style="background:rgba(249,168,37,.07);border:1px solid rgba(249,168,37,.25);border-radius:10px;'+
+    'padding:12px 16px;margin-bottom:16px;font-size:12px;color:var(--txt2)">'+
+      '<strong style="color:#f9a825">⏳ '+pendentes.length+' veículo'+(pendentes.length>1?'s':'')+' aguardando contrato oficial do banco</strong>'+
+      '<div style="margin-top:4px">Selecione o contrato e clique em <strong>Vincular e Importar Planilha</strong> quando receber o documento.</div>'+
+    '</div>'+
+    cards+
+    '</div>';
+}
+
+async function vincularPendente(veiId) {
+  const selEl  = document.getElementById('sel-cont-' + veiId);
+  const contId = selEl?.value || '';
+  // Buscar dados do veículo
+  const veiData = await api('/veiculos/' + veiId);
+  // NÃO marcar como vinculado aqui — só marcar APÓS o usuário confirmar em salvarFinanciamento()
+  // Abrir modal passando o contrato pré-selecionado (se houver)
+  await _abrirModalFinDirect(veiId, veiData, contId ? parseInt(contId) : null);
+}
+
+
+// ─── PAG. FINANCIAMENTOS ──────────────────────────────────────────────────────
+async function pagamentosdefinanciamentos(){
+  document.getElementById('tb-actions').innerHTML =
+    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+    '<button class="btn btn-s btn-sm" onclick="exportarParcelasFinanciamento()" title="Exportar parcelas visíveis em CSV">⬇️ Exportar</button>' +
+    '<span style="width:1px;background:var(--bor);height:20px;margin:0 4px"></span>' +
+    '<button class="btn btn-s btn-sm" id="btn-vis-lista"    onclick="pfMudarVisao(\'lista\')"    title="Visao linha por linha">&#9776; Por Linha</button>' +
+    '<button class="btn btn-p btn-sm" id="btn-vis-veiculo"  onclick="pfMudarVisao(\'veiculo\')"  title="Visao agrupada por veiculo">&#x1F697; Por Ve&iacute;culo</button>' +
+    '<button class="btn btn-s btn-sm" id="btn-vis-contrato" onclick="pfMudarVisao(\'contrato\')" title="Visao agrupada por contrato">&#x1F4C4; Por Contrato</button>' +
+    '</div>';
+
+  // Carrega metadados leves para popular os selects (sem parcelas)
+  const [ports, contratos, veiculos] = await Promise.all([
+    api('/portadores'),
+    api('/contratos_financiamento'),
+    api('/veiculos')
+  ]);
+  window._pfTodos     = [];
+  window._pfFiltrados = [];
+  window._pfPorts     = ports;
+  window._pfContratos = contratos;
+  window._pfVeiculos  = veiculos;
+  window._pfVisao     = window._pfVisao || 'veiculo';
+  window._pfFiltros   = { status: '', contrato: '', veiculo: '', banco: '', placa: '', dtIni: '', dtFim: '' };
+
+  document.getElementById('content').innerHTML =
+    '<div class="fa"><div id="pf-filtros"></div><div id="pf-resultados"></div></div>';
+
+  pfRenderFiltros();
+  pfMostrarEspera();
+}
+
+function pfMostrarEspera() {
+  const el = document.getElementById('pf-resultados');
+  if (!el) return;
+  el.innerHTML =
+    '<div style="text-align:center;padding:60px 24px;color:var(--txt3)">' +
+    '<div style="font-size:40px;margin-bottom:14px">&#x1F50D;</div>' +
+    '<div style="font-size:15px;font-weight:600;margin-bottom:6px;color:var(--txt2)">Selecione os filtros e clique em <span style="color:var(--acc)">Buscar</span></div>' +
+    '<div style="font-size:12px">Escolha status, contrato, veículo ou intervalo de vencimento — todos opcionais</div>' +
+    '</div>';
+}
+
+// Renderiza o painel de filtros UMA VEZ (ou quando status/contrato/veiculo mudam)
+function pfRenderFiltros() {
+  const f = window._pfFiltros || {};
+  const conts_disp = window._pfContratos || [];
+  const veis_disp  = window._pfVeiculos  || [];
+
+  // Bancos únicos a partir dos contratos carregados
+  const bancos = [...new Set(conts_disp.map(c=>c.Banco||'').filter(Boolean))].sort();
+
+  const contOpts = '<option value="">Todos os contratos</option>' +
+    conts_disp
+      .filter(c => !f.banco || (c.Banco||'') === f.banco)
+      .map(c=>`<option value="${c.ID}"${f.contrato==c.ID?' selected':''}>${c.NContrato} \u2014 ${c.Banco||''}</option>`).join('');
+  const bancoOpts = '<option value="">Todos os bancos</option>' +
+    bancos.map(b=>`<option value="${b}"${f.banco===b?' selected':''}>${b}</option>`).join('');
+  const veiOpts = '<option value="">Todos os veículos</option>' +
+    veis_disp.map(v=>`<option value="${v.ID}"${f.veiculo==v.ID?' selected':''}>${v.Placa||'S/Placa'} \u2014 ${v.Modelo||''}</option>`).join('');
+
+  const el = document.getElementById('pf-filtros');
+  if (!el) return;
+  el.innerHTML = `<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:12px 16px;margin-bottom:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:10px;display:flex;align-items:center;gap:8px">
+      <span>&#x1F50D; FILTROS</span>
+      <button onclick="pfLimparFiltros()" style="background:none;border:1px solid var(--bor);border-radius:6px;color:var(--txt3);font-size:10px;padding:2px 8px;cursor:pointer">&#x2715; Limpar</button>
+      <button class="btn btn-p btn-sm" onclick="pfBuscar()" style="margin-left:auto;padding:4px 18px;font-weight:700">&#128269; Buscar</button>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:120px">
+        <label style="font-size:10px;color:var(--txt3)">Status</label>
+        <div style="display:flex;gap:4px;flex-wrap:wrap">
+          ${[['','Todas'],['Aberta','&#128204; Abertas'],['Vencida','&#128308; Vencidas'],['Paga','&#9989; Pagas']].map(([v,l])=>
+            `<button class="btn btn-sm ${f.status===v?'btn-p':'btn-s'}" style="font-size:11px;padding:3px 8px"
+              onclick="pfSetFiltro('status','${v}')">${l}</button>`).join('')}
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:140px;max-width:180px">
+        <label style="font-size:10px;color:var(--txt3)">Banco</label>
+        <select class="fs" style="font-size:12px" onchange="pfSetFiltro('banco',this.value)">${bancoOpts}</select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:180px;max-width:260px">
+        <label style="font-size:10px;color:var(--txt3)">Contrato</label>
+        <select class="fs" style="font-size:12px" onchange="pfSetFiltro('contrato',this.value)">${contOpts}</select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:110px;max-width:150px">
+        <label style="font-size:10px;color:var(--txt3)">Placa</label>
+        <input class="fi" id="pf-placa" type="text" placeholder="Ex: RLY9A80" style="font-size:12px;padding:4px 8px;text-transform:uppercase"
+          value="${f.placa||''}"
+          oninput="pfSetFiltroData('placa',this.value.toUpperCase())"
+          onkeydown="if(event.key==='Enter')pfBuscar()">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:140px;max-width:200px">
+        <label style="font-size:10px;color:var(--txt3)">Veículo (select)</label>
+        <select class="fs" style="font-size:12px" onchange="pfSetFiltro('veiculo',this.value)">${veiOpts}</select>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:120px">
+        <label style="font-size:10px;color:var(--txt3)">Vencimento de</label>
+        <input class="fi" id="pf-dt-ini" type="date" style="font-size:12px;padding:4px 8px"
+          value="${f.dtIni||''}" onchange="pfSetFiltroData('dtIni',this.value)"
+          onkeydown="if(event.key==='Enter')pfBuscar()">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:120px">
+        <label style="font-size:10px;color:var(--txt3)">Vencimento até</label>
+        <input class="fi" id="pf-dt-fim" type="date" style="font-size:12px;padding:4px 8px"
+          value="${f.dtFim||''}" onchange="pfSetFiltroData('dtFim',this.value)"
+          onkeydown="if(event.key==='Enter')pfBuscar()">
+      </div>
+    </div>
+  </div>`;
+}
+
+// Para campos de DATA: salva valor sem buscar
+function pfSetFiltroData(campo, valor) {
+  if (!window._pfFiltros) window._pfFiltros = {};
+  window._pfFiltros[campo] = valor;
+}
+
+// Para status/contrato/veiculo: atualiza estado do botão ativo sem buscar
+function pfSetFiltro(campo, valor) {
+  if (!window._pfFiltros) window._pfFiltros = {};
+  window._pfFiltros[campo] = valor;
+  if (['status','contrato','veiculo'].includes(campo)) pfRenderFiltros();
+}
+
+function pfSalvarData(campo, valor) { pfSetFiltroData(campo, valor); }
+
+function pfLimparFiltros() {
+  window._pfFiltros = { status:'', contrato:'', veiculo:'', banco:'', placa:'', dtIni:'', dtFim:'' };
+  window._pfTodos     = [];
+  window._pfFiltrados = [];
+  pfRenderFiltros();
+  pfMostrarEspera();
+}
+
+// Busca server-side com os filtros selecionados
+async function pfBuscar() {
+  const f = window._pfFiltros || {};
+  const el = document.getElementById('pf-resultados');
+  if (el) el.innerHTML = '<div style="text-align:center;padding:48px;color:var(--txt3)"><span style="font-size:24px">⏳</span><br>Carregando...</div>';
+
+  let url = '/parcelas_financiamento?';
+  if (f.status)   url += 'situacao='     + encodeURIComponent(f.status)   + '&';
+  if (f.contrato) url += 'contrato_id='  + encodeURIComponent(f.contrato) + '&';
+  if (f.veiculo)  url += 'veiculo_id='   + encodeURIComponent(f.veiculo)  + '&';
+  if (f.banco)    url += 'banco='        + encodeURIComponent(f.banco)    + '&';
+  if (f.placa)    url += 'placa='        + encodeURIComponent(f.placa)    + '&';
+  if (f.dtIni)    url += 'dt_ini='       + encodeURIComponent(f.dtIni)    + '&';
+  if (f.dtFim)    url += 'dt_fim='       + encodeURIComponent(f.dtFim)    + '&';
+
+  const parcelas = await api(url);
+  window._pfTodos     = parcelas;
+  window._pfFiltrados = parcelas;
+  pfRenderResultados(parcelas);
+}
+
+function pfAplicarFiltros() {
+  // Mantido por compatibilidade com pagarParcFin que chama isso após baixar
+  // Reusa os dados já carregados sem nova request
+  const dados = window._pfTodos || [];
+  window._pfFiltrados = dados;
+  if (dados.length) pfRenderResultados(dados);
+  else pfMostrarEspera();
+}
+
+function pfMudarVisao(visao) {
+  window._pfVisao = visao;
+  const bL = document.getElementById('btn-vis-lista');
+  const bV = document.getElementById('btn-vis-veiculo');
+  const bC = document.getElementById('btn-vis-contrato');
+  if (bL) bL.className = 'btn btn-sm ' + (visao==='lista'    ? 'btn-p' : 'btn-s');
+  if (bV) bV.className = 'btn btn-sm ' + (visao==='veiculo'  ? 'btn-p' : 'btn-s');
+  if (bC) bC.className = 'btn btn-sm ' + (visao==='contrato' ? 'btn-p' : 'btn-s');
+  // Rerenderiza com dados já em memória, sem nova busca
+  const dados = window._pfFiltrados || window._pfTodos || [];
+  if (dados.length) pfRenderResultados(dados);
+  else pfMostrarEspera();
+}
+
+function pfRenderizar(parcelas) { pfRenderResultados(parcelas); }
+
+function pfRenderResultados(parcelas) {
+  const el = document.getElementById('pf-resultados');
+  if (!el) return;
+
+  const pagas   = parcelas.filter(p=>p.Situacao==='Paga');
+  const abertas = parcelas.filter(p=>p.Situacao!=='Paga');
+
+  const totAberto   = abertas.reduce((s,p)=>s+(p.TotalParcela||0),0);
+  const totPago     = pagas.reduce((s,p)=>s+(p.TotalParcela||0),0);
+  const totPrinPago = pagas.reduce((s,p)=>s+(p.VlrPrincipal||0),0);
+  const totJurPago  = pagas.reduce((s,p)=>s+(p.Juros||0),0);
+  const nAberto     = abertas.length;
+  const nTotal      = (window._pfTodos||[]).length;
+  const nFilt       = parcelas.length;
+  const filtrado    = nFilt < nTotal;
+
+  const cards =
+    '<div class="sg" style="margin-bottom:14px">' +
+    '<div class="sc r"><div class="sc-lb">Em Aberto ('+nAberto+')</div><div class="sc-v">'+fmt(totAberto)+'</div><div class="sc-i">&#x1F4B3;</div></div>' +
+    '<div class="sc g"><div class="sc-lb">Total Pago</div><div class="sc-v">'+fmt(totPago)+'</div><div class="sc-i">&#9989;</div></div>' +
+    '<div class="sc b"><div class="sc-lb">Principal Pago</div><div class="sc-v" style="font-size:15px">'+fmt(totPrinPago)+'</div><div class="sc-i" style="font-size:14px">&#x1F4CC;</div></div>' +
+    '<div class="sc" style="border-color:rgba(249,168,37,.4)"><div class="sc-lb">Juros Pagos</div><div class="sc-v" style="font-size:15px;color:#f9a825">'+fmt(totJurPago)+'</div><div class="sc-i" style="font-size:14px">&#x1F4CA;</div></div>' +
+    (filtrado ? '<div class="sc b"><div class="sc-lb">Exibindo</div><div class="sc-v">'+nFilt+' / '+nTotal+'</div><div class="sc-i">&#x1F50D;</div></div>' : '') +
+    '</div>';
+
+  const visao = window._pfVisao || 'veiculo';
+  if (visao === 'veiculo')   pfRenderPorVeiculo(parcelas, cards, el);
+  else if (visao === 'contrato') pfRenderPorContrato(parcelas, cards, el);
+  else                       pfRenderLista(parcelas, cards, el);
+}
+
+
+// ── VISÃO 1: Agrupada por Veículo ─────────────────────────────────────────────
+function pfRenderPorVeiculo(parcelas, cards, el) {
+  const grupos = {};
+  parcelas.forEach(p => {
+    const key = p.ID_Veiculo || 0;
+    if (!grupos[key]) grupos[key] = { placa: p.Placa || p.Modelo || 'Sem placa', contrato: p.NContrato || '—', banco: p.Banco || '', parcelas: [] };
+    grupos[key].parcelas.push(p);
+  });
+
+  if (!Object.keys(grupos).length) {
+    el.innerHTML = cards +
+      '<div class="empty"><div class="ei">&#x1F4B3;</div>' +
+      '<p>Nenhuma parcela</p><p style="font-size:12px;color:var(--txt3)">Cadastre um veículo com condição Financiado e importe a planilha</p></div>';
+    return;
+  }
+
+  const blocos = Object.entries(grupos).map(([veiId, g]) => {
+    const parcs  = g.parcelas;
+    const aberto = parcs.filter(p=>p.Situacao!=='Paga').reduce((s,p)=>s+(p.TotalParcela||0),0);
+    const pago   = parcs.filter(p=>p.Situacao==='Paga').reduce((s,p)=>s+(p.TotalParcela||0),0);
+    const total  = parcs.reduce((s,p)=>s+(p.TotalParcela||0),0);
+    const nAb    = parcs.filter(p=>p.Situacao!=='Paga').length;
+    const hoje   = new Date().toISOString().slice(0,10);
+
+    const rows = parcs.map(p => {
+      const isPaga     = p.Situacao === 'Paga';
+      const isCarencia = (p.TipoParcela||'').toLowerCase() === 'carencia';
+      const badge = isCarencia
+        ? '<span class="badge bg-o" style="font-size:9px">Carência</span>'
+        : '<span class="badge bg-b" style="font-size:9px">Amort.</span>';
+      const vencida = !isPaga && p.Vencimento && p.Vencimento < hoje;
+      return '<tr>' +
+        '<td style="padding:4px 6px;width:28px">' +
+          (!isPaga ? '<input type="checkbox" class="pf-chk" data-id="'+p.ID+'" onchange="pfChkChange()" style="cursor:pointer;width:14px;height:14px">' : '') +
+        '</td>' +
+        '<td>'+badge+' '+p.Parcela+'</td>' +
+        '<td style="color:'+(vencida?'var(--dng)':'var(--txt)')+'">'+fmtD(p.Vencimento)+'</td>' +
+        '<td style="color:var(--acc2)">'+fmt(p.VlrPrincipal)+'</td>' +
+        '<td style="color:#f9a825">'+fmt(p.Juros)+'</td>' +
+        '<td style="font-weight:700">'+fmt(p.TotalParcela)+'</td>' +
+        '<td>'+sBadge(p.Situacao)+'</td>' +
+        '<td>'+(p.Pagamento?fmtD(p.Pagamento):'—')+'</td>' +
+        '<td>'+(isPaga ? '' : '<button class="btn btn-p btn-sm" onclick="pagarParcFin('+p.ID+')">&#x1F4B3; Baixar</button>')+'</td>' +
+      '</tr>';
+    }).join('');
+
+    return '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:12px;margin-bottom:14px;overflow:hidden">' +
+      '<div style="background:linear-gradient(90deg,rgba(0,217,148,.1),rgba(26,140,255,.06));border-bottom:1px solid var(--bor);padding:10px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
+        '<div style="display:flex;align-items:center;gap:10px">' +
+          '<span style="background:rgba(0,217,148,.15);color:var(--acc);font-family:monospace;font-weight:700;padding:3px 12px;border-radius:6px;font-size:13px">'+g.placa+'</span>' +
+          '<div><div style="font-weight:700;font-size:13px">'+g.contrato+'</div><div style="font-size:11px;color:var(--txt3)">'+g.banco+'</div></div>' +
+        '</div>' +
+        '<div style="display:flex;gap:14px;font-size:11px;align-items:center">' +
+          '<span>&#x1F4CB; <strong>'+parcs.length+'</strong> parcelas</span>' +
+          '<span style="color:var(--dng)">Aberto: <strong>'+fmt(aberto)+'</strong></span>' +
+          '<span style="color:var(--acc2)">Pago: <strong>'+fmt(pago)+'</strong></span>' +
+          '<span>Total: <strong>'+fmt(total)+'</strong></span>' +
+          (nAb > 0 ? '<button class="btn btn-p btn-sm" onclick="pfBaixarTodosVei('+veiId+')" style="font-size:10px">&#x1F4B3; Baixar Próxima</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div style="overflow-x:auto">' +
+        '<table style="font-size:11px;width:100%">' +
+          '<thead><tr style="background:var(--sur3)">' +
+            '<th style="width:28px;padding:5px 6px"><input type="checkbox" title="Selecionar todas em aberto" onchange="pfChkGrupo(this,'+veiId+')" style="cursor:pointer;width:14px;height:14px"></th>' +
+            '<th style="padding:5px 10px">Parcela</th><th>Vencimento</th>' +
+            '<th>Principal</th><th>Juros</th><th>Total</th>' +
+            '<th>Status</th><th>Pgto</th><th></th>' +
+          '</tr></thead>' +
+          '<tbody>'+rows+'</tbody>' +
+        '</table>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  el.innerHTML = pfBaixarLoteBar() + cards + blocos;
+  pfChkChange();
+}
+
+// ── VISÃO 3: Agrupada por Contrato ───────────────────────────────────────────
+function pfRenderPorContrato(parcelas, cards, el) {
+  const grupos = {};
+  parcelas.forEach(function(p) {
+    var key = p.IDContrato || 0;
+    if (!grupos[key]) {
+      grupos[key] = {
+        contrato: p.NContrato || '—',
+        banco: p.Banco || '',
+        parcelas: []
+      };
+    }
+    grupos[key].parcelas.push(p);
+  });
+
+  if (!Object.keys(grupos).length) {
+    el.innerHTML = cards +
+      '<div class="empty"><div class="ei">&#x1F4C4;</div><p>Nenhuma parcela</p></div>';
+    return;
+  }
+
+  var hoje = new Date().toISOString().slice(0,10);
+
+  var blocos = Object.entries(grupos).map(function(entry) {
+    var contratoId = entry[0];
+    var g = entry[1];
+    var parcs  = g.parcelas;
+    var aberto = parcs.filter(function(p){return p.Situacao!=='Paga';}).reduce(function(s,p){return s+(p.TotalParcela||0);},0);
+    var pago   = parcs.filter(function(p){return p.Situacao==='Paga';}).reduce(function(s,p){return s+(p.TotalParcela||0);},0);
+    var total  = parcs.reduce(function(s,p){return s+(p.TotalParcela||0);},0);
+    var nAb    = parcs.filter(function(p){return p.Situacao!=='Paga';}).length;
+
+    // Group parcelas by veiculo within contrato
+    var porVei = {};
+    parcs.forEach(function(p) {
+      var vk = p.ID_Veiculo || 0;
+      if (!porVei[vk]) porVei[vk] = { placa: p.Placa || p.Modelo || '—', parcelas: [] };
+      porVei[vk].parcelas.push(p);
+    });
+
+    var rows = Object.entries(porVei).map(function(ve) {
+      var veiId = ve[0];
+      var vg    = ve[1];
+      var vParcs = vg.parcelas;
+      var vAberto = vParcs.filter(function(p){return p.Situacao!=='Paga';}).reduce(function(s,p){return s+(p.TotalParcela||0);},0);
+      var vPago   = vParcs.filter(function(p){return p.Situacao==='Paga';}).reduce(function(s,p){return s+(p.TotalParcela||0);},0);
+
+      var parRows = vParcs.map(function(p) {
+        var isPaga     = p.Situacao === 'Paga';
+        var isCarencia = (p.TipoParcela||'').toLowerCase() === 'carencia';
+        var badge = isCarencia
+          ? '<span class="badge bg-o" style="font-size:9px">Carência</span>'
+          : '<span class="badge bg-b" style="font-size:9px">Amort.</span>';
+        var vencida = !isPaga && p.Vencimento && p.Vencimento < hoje;
+        return '<tr>' +
+          '<td style="padding:4px 6px;width:28px">' +
+            (!isPaga ? '<input type="checkbox" class="pf-chk" data-id="'+p.ID+'" onchange="pfChkChange()" style="cursor:pointer;width:14px;height:14px">' : '') +
+          '</td>' +
+          '<td>'+badge+' '+p.Parcela+'</td>' +
+          '<td style="color:'+(vencida?'var(--dng)':'var(--txt)')+'">'+fmtD(p.Vencimento)+'</td>' +
+          '<td style="color:var(--acc2)">'+fmt(p.VlrPrincipal)+'</td>' +
+          '<td style="color:#f9a825">'+fmt(p.Juros)+'</td>' +
+          '<td style="font-weight:700">'+fmt(p.TotalParcela)+'</td>' +
+          '<td>'+sBadge(p.Situacao)+'</td>' +
+          '<td>'+(p.Pagamento?fmtD(p.Pagamento):'—')+'</td>' +
+          '<td>'+(isPaga?'':'<button class="btn btn-p btn-sm" onclick="pagarParcFin('+p.ID+')">&#x1F4B3; Baixar</button>')+'</td>' +
+        '</tr>';
+      }).join('');
+
+      return '<div style="border-top:1px solid var(--bor);padding:0">' +
+        '<div style="background:var(--sur3);padding:7px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+          '<span style="background:rgba(0,217,148,.15);color:var(--acc);font-family:monospace;font-weight:700;padding:2px 10px;border-radius:5px;font-size:12px">'+vg.placa+'</span>' +
+          '<span style="font-size:11px;color:var(--txt3)">Aberto: <strong style="color:var(--dng)">'+fmt(vAberto)+'</strong></span>' +
+          '<span style="font-size:11px;color:var(--txt3)">Pago: <strong style="color:var(--acc2)">'+fmt(vPago)+'</strong></span>' +
+          (vAberto > 0 ? '<button class="btn btn-p btn-sm" onclick="pfBaixarTodosVei('+veiId+')" style="font-size:10px;margin-left:auto">&#x1F4B3; Baixar Próxima</button>' : '') +
+        '</div>' +
+        '<div style="overflow-x:auto"><table style="font-size:11px;width:100%">' +
+          '<thead><tr style="background:var(--sur3)">' +
+            '<th style="width:28px;padding:5px 6px"><input type="checkbox" title="Selecionar todas em aberto" onchange="pfChkGrupo(this,'+veiId+')" style="cursor:pointer;width:14px;height:14px"></th>' +
+            '<th style="padding:5px 10px">Parcela</th><th>Vencimento</th>' +
+            '<th>Principal</th><th>Juros</th><th>Total</th>' +
+            '<th>Status</th><th>Pgto</th><th></th>' +
+          '</tr></thead>' +
+          '<tbody>'+parRows+'</tbody>' +
+        '</table></div>' +
+      '</div>';
+    }).join('');
+
+    return '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:12px;margin-bottom:14px;overflow:hidden">' +
+      '<div style="background:linear-gradient(90deg,rgba(26,140,255,.12),rgba(0,217,148,.06));border-bottom:1px solid var(--bor);padding:10px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
+        '<div style="display:flex;align-items:center;gap:10px">' +
+          '<span style="font-size:16px">&#x1F4C4;</span>' +
+          '<div>' +
+            '<div style="font-weight:700;font-size:14px">'+g.contrato+'</div>' +
+            '<div style="font-size:11px;color:var(--txt3)">'+g.banco+' &nbsp;&#8226;&nbsp; '+Object.keys(porVei).length+' veículo(s)</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:14px;font-size:11px;align-items:center">' +
+          '<span>&#x1F4CB; <strong>'+parcs.length+'</strong> parcelas</span>' +
+          '<span style="color:var(--dng)">Aberto: <strong>'+fmt(aberto)+'</strong></span>' +
+          '<span style="color:var(--acc2)">Pago: <strong>'+fmt(pago)+'</strong></span>' +
+          '<span>Total: <strong>'+fmt(total)+'</strong></span>' +
+        '</div>' +
+      '</div>' +
+      rows +
+    '</div>';
+  }).join('');
+
+  el.innerHTML = pfBaixarLoteBar() + cards + blocos;
+  pfChkChange();
+}
+
+
+// ── VISÃO 2: Lista plana (linha por linha) ────────────────────────────────────
+function pfRenderLista(parcelas, cards, el) {
+  function mkPfRow(p) {
+    const isPaga     = p.Situacao === 'Paga';
+    const isCarencia = (p.TipoParcela||'').toLowerCase() === 'carencia';
+    const badge = isCarencia
+      ? '<span class="badge bg-o" style="font-size:9px">Carência</span>'
+      : '<span class="badge bg-b" style="font-size:9px">Amort.</span>';
+    return '<tr>' +
+      '<td style="padding:4px 6px;width:28px">' +
+        (!isPaga ? '<input type="checkbox" class="pf-chk" data-id="'+p.ID+'" onchange="pfChkChange()" style="cursor:pointer;width:14px;height:14px">' : '') +
+      '</td>' +
+      '<td><strong>'+(p.NContrato||'—')+'</strong><div style="font-size:10px;color:var(--txt3)">'+(p.Banco||'')+'</div></td>' +
+      '<td><span style="background:rgba(0,217,148,.1);color:var(--acc);font-family:monospace;font-weight:700;padding:2px 7px;border-radius:4px;font-size:11px">'+(p.Placa||p.Modelo||'—')+'</span></td>' +
+      '<td>'+badge+' '+(p.Parcela||'—')+'</td>' +
+      '<td>'+fmtD(p.Vencimento)+'</td>' +
+      '<td style="color:var(--acc2)">'+fmt(p.VlrPrincipal)+'</td>' +
+      '<td style="color:#f9a825">'+fmt(p.Juros)+'</td>' +
+      '<td style="font-weight:700">'+fmt(p.TotalParcela)+'</td>' +
+      '<td>'+sBadge(p.Situacao)+'</td>' +
+      '<td>'+(p.Pagamento?fmtD(p.Pagamento):'—')+'</td>' +
+      '<td>'+(isPaga ? '' : '<button class="btn btn-p btn-sm" onclick="pagarParcFin('+p.ID+')">&#x1F4B3; Baixar</button>')+'</td>' +
+    '</tr>';
+  }
+
+  const rows = parcelas.length
+    ? parcelas.map(mkPfRow).join('')
+    : '<tr><td colspan="11"><div class="empty"><div class="ei">&#x1F4B3;</div><p>Nenhuma parcela</p></div></td></tr>';
+
+  el.innerHTML =
+    pfBaixarLoteBar() + cards +
+    '<div class="tc"><div class="ovf"><table id="pf-table">' +
+    '<thead><tr>' +
+      '<th style="width:28px;padding:5px 6px"><input type="checkbox" id="pf-chk-all" title="Selecionar todas em aberto" onchange="pfChkAll(this)" style="cursor:pointer;width:14px;height:14px"></th>'+
+      '<th>Contrato</th><th>Veículo</th><th>Parcela/Tipo</th><th>Vencimento</th>' +
+      '<th>Principal</th><th>Juros</th><th>Total</th>' +
+      '<th>Status</th><th>Pagamento</th><th>Ação</th>' +
+    '</tr></thead>' +
+    '<tbody id="pf-tb">'+rows+'</tbody>' +
+    '</table></div></div>';
+  pfChkChange();
+}
+
+// ── Exportar parcelas visíveis (filtradas) ─────────────────────────────────
+function exportarParcelasFinanciamento() {
+  const parcelas = window._pfFiltrados || window._pfTodos || [];
+  if (!parcelas.length) return toast('Nenhuma parcela para exportar', 'er');
+  const cols = ['NContrato','Banco','Placa','Modelo','Parcela','TipoParcela',
+                'Vencimento','VlrPrincipal','Juros','MultasJurosAtraso','TotalParcela',
+                'Situacao','Pagamento','Portador'];
+  const SEP = ';';
+  const escapar = v => {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    return s.includes(SEP)||s.includes('"')||s.includes('\n')
+      ? '"'+s.replace(/"/g,'""')+'"' : s;
+  };
+  const linhas = [
+    cols.join(SEP),
+    ...parcelas.map(p => cols.map(c => escapar(p[c])).join(SEP))
+  ];
+  const blob = new Blob(['\uFEFF'+linhas.join('\n')], {type:'text/csv;charset=utf-8;'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  const nome = 'parcelas_financiamento_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.href=url; a.download=nome; a.click();
+  URL.revokeObjectURL(url);
+  toast('Exportado: '+nome, 'ok');
+}
+
+// Atalho: baixar próxima parcela aberta de um veículo
+async function pfBaixarTodosVei(veiId) {
+  const todos = window._pfTodos || [];
+  const proxima = todos.find(p => p.ID_Veiculo == veiId && p.Situacao !== 'Paga');
+  if (!proxima) return toast('Nenhuma parcela em aberto para este veículo', 'er');
+  pagarParcFin(proxima.ID);
+}
+
+// ── Barra de baixa em lote ────────────────────────────────────────────────────
+function pfBaixarLoteBar() {
+  return '<div id="pf-lote-bar" style="display:none;background:rgba(26,140,255,.12);border:1px solid rgba(26,140,255,.4);border-radius:10px;padding:10px 16px;margin-bottom:10px;align-items:center;gap:12px;flex-wrap:wrap">' +
+    '<span id="pf-lote-info" style="font-size:13px;font-weight:600;color:var(--acc2)"></span>' +
+    '<span style="font-size:12px;color:var(--txt2)">Total sistema: <strong id="pf-lote-total-sis"></strong></span>' +
+    '<button class="btn btn-p btn-sm" onclick="pfAbrirBaixaLote()" style="margin-left:auto">&#x1F4B3; Baixar Selecionadas</button>' +
+    '<button class="btn btn-s btn-sm" onclick="pfChkLimpar()">&#x2715; Limpar seleção</button>' +
+  '</div>';
+}
+
+// ── Controle dos checkboxes ───────────────────────────────────────────────────
+function pfChkChange() {
+  const chks = document.querySelectorAll('.pf-chk:checked');
+  const bar  = document.getElementById('pf-lote-bar');
+  if (!bar) return;
+  if (!chks.length) { bar.style.display = 'none'; return; }
+
+  const ids  = [...chks].map(c => parseInt(c.dataset.id));
+  const todos = window._pfTodos || [];
+  const sels  = todos.filter(p => ids.includes(p.ID));
+  const totPrinc = sels.reduce((s,p) => s+(p.VlrPrincipal||0), 0);
+  const totJuros = sels.reduce((s,p) => s+(p.Juros||0), 0);
+  const totTotal = sels.reduce((s,p) => s+(p.TotalParcela||0), 0);
+
+  document.getElementById('pf-lote-info').textContent = chks.length + ' parcela(s) selecionada(s)';
+  document.getElementById('pf-lote-total-sis').textContent =
+    'Principal: ' + totPrinc.toLocaleString('pt-BR',{minimumFractionDigits:2}) +
+    ' | Juros: '  + totJuros.toLocaleString('pt-BR',{minimumFractionDigits:2}) +
+    ' | Total: R$ '+ totTotal.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  bar.style.display = 'flex';
+}
+
+function pfChkAll(el) {
+  document.querySelectorAll('.pf-chk').forEach(c => c.checked = el.checked);
+  pfChkChange();
+}
+
+function pfChkGrupo(el, veiId) {
+  el.closest('table').querySelectorAll('.pf-chk').forEach(c => c.checked = el.checked);
+  pfChkChange();
+}
+
+function pfChkLimpar() {
+  document.querySelectorAll('.pf-chk').forEach(c => c.checked = false);
+  const all = document.getElementById('pf-chk-all');
+  if (all) all.checked = false;
+  pfChkChange();
+}
+
+// ── Modal: Baixa em Lote ──────────────────────────────────────────────────────
+async function pfAbrirBaixaLote() {
+  const chks = document.querySelectorAll('.pf-chk:checked');
+  if (!chks.length) { toast('Selecione ao menos uma parcela', 'er'); return; }
+
+  const ids   = [...chks].map(c => parseInt(c.dataset.id));
+  const todos = window._pfTodos || [];
+  const sels  = todos.filter(p => ids.includes(p.ID));
+  const ports = window._pfPorts || await api('/portadores');
+  const contas = await api('/contas_contabil');
+  const hoje  = new Date().toISOString().slice(0,10);
+
+  const totPrinc = sels.reduce((s,p) => s+(p.VlrPrincipal||0), 0);
+  const totJuros = sels.reduce((s,p) => s+(p.Juros||0), 0);
+  const totTotal = sels.reduce((s,p) => s+(p.TotalParcela||0), 0);
+
+  window._pfLoteSels   = sels;
+  window._pfLoteContas = contas;
+
+  const portOpts = ports.map(pt=>'<option value="'+pt.ID+'">'+pt.Portador+'</option>').join('');
+
+  function findCC(g) { return contas.find(c => c.IDGrupo && String(c.IDGrupo).trim()===g) || null; }
+  const ccJuros = findCC('4.1') || contas.find(c=>/juros.*empr|financiam/i.test(c.ContaContabil||'')) || null;
+  const ccPrinc = findCC('10.1') || null;
+  const ccMora  = findCC('4.2') || null;
+  const ccMulCC = findCC('4.3') || null;
+
+  function ccSel(id, label, ccObj) {
+    const opts = '<option value="">— Selecione —</option>' +
+      contas.map(c=>'<option value="'+c.ID+'"'+(ccObj&&c.ID===ccObj.ID?' selected':'')+'>'+
+        (c.IDGrupo?c.IDGrupo+' — ':'')+c.ContaContabil+'</option>').join('');
+    return '<div class="fgp ff" style="margin-bottom:2px"><label class="fl" style="font-size:10px;color:var(--txt3)">'+label+'</label>'+
+      '<select class="fs" id="'+id+'" style="font-size:11px">'+opts+'</select></div>';
+  }
+
+  const tabLinhas = sels.map(p => {
+    const isCarencia = (p.TipoParcela||'').toLowerCase()==='carencia';
+    return '<tr style="border-bottom:1px solid var(--bor)">' +
+      '<td style="padding:4px 8px"><span style="background:rgba(0,217,148,.12);color:var(--acc);font-family:monospace;padding:1px 6px;border-radius:4px;font-size:11px">'+(p.Placa||'S/P')+'</span></td>' +
+      '<td style="padding:4px 8px;font-size:11px">'+(isCarencia?'Car.':'Amort.')+' '+p.Parcela+'</td>' +
+      '<td style="padding:4px 8px;font-size:11px">'+fmtD(p.Vencimento)+'</td>' +
+      '<td style="padding:4px 8px;font-size:11px;color:var(--acc2);text-align:right">'+fmt(p.VlrPrincipal)+'</td>' +
+      '<td style="padding:4px 8px;font-size:11px;color:#f9a825;text-align:right" id="pfl-jur-'+p.ID+'">'+fmt(p.Juros)+'</td>' +
+      '<td style="padding:4px 8px;font-size:11px;font-weight:700;text-align:right" id="pfl-tot-'+p.ID+'">'+fmt(p.TotalParcela)+'</td>' +
+    '</tr>';
+  }).join('');
+
+  const body =
+    '<div style="background:rgba(26,140,255,.08);border:1px solid rgba(26,140,255,.25);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px">'+
+    '<strong>'+sels.length+' parcela(s)</strong> selecionada(s) &nbsp;&nbsp; '+
+    '<span style="color:var(--acc2)">Principal: <strong>'+fmt(totPrinc)+'</strong></span> &nbsp;&nbsp; '+
+    '<span style="color:#f9a825">Juros: <strong>'+fmt(totJuros)+'</strong></span> &nbsp;&nbsp; '+
+    '<span>Total sistema: <strong>'+fmt(totTotal)+'</strong></span></div>'+
+
+    '<div style="overflow-x:auto;max-height:160px;overflow-y:auto;margin-bottom:14px;border:1px solid var(--bor);border-radius:8px">'+
+    '<table style="width:100%;font-size:11px;border-collapse:collapse">'+
+    '<thead><tr style="background:var(--sur2)">'+
+      '<th style="padding:5px 8px;text-align:left">Veículo</th>'+
+      '<th style="padding:5px 8px;text-align:left">Parcela</th>'+
+      '<th style="padding:5px 8px">Vencimento</th>'+
+      '<th style="padding:5px 8px;text-align:right">Principal</th>'+
+      '<th style="padding:5px 8px;text-align:right">Juros</th>'+
+      '<th style="padding:5px 8px;text-align:right">Total</th>'+
+    '</tr></thead>'+
+    '<tbody>'+tabLinhas+'</tbody>'+
+    '<tfoot><tr style="background:var(--sur3);font-weight:700;font-size:11px">'+
+      '<td colspan="3" style="padding:5px 8px">TOTAL</td>'+
+      '<td style="padding:5px 8px;text-align:right;color:var(--acc2)">'+fmt(totPrinc)+'</td>'+
+      '<td style="padding:5px 8px;text-align:right;color:#f9a825" id="pfl-tot-juros-display">'+fmt(totJuros)+'</td>'+
+      '<td style="padding:5px 8px;text-align:right" id="pfl-tot-geral-display">'+fmt(totTotal)+'</td>'+
+    '</tr></tfoot>'+
+    '</table></div>'+
+
+    '<div style="background:rgba(249,168,37,.06);border:1px solid rgba(249,168,37,.3);border-radius:10px;padding:14px 16px;margin-bottom:12px">'+
+    '<div style="font-size:11px;font-weight:700;color:#f9a825;margin-bottom:10px">&#x1F9EE; VALOR DO EXTRATO BANCÁRIO</div>'+
+    '<div class="fg">'+
+    '<div class="fgp"><label class="fl" style="color:#f9a825">Total do lançamento no extrato (R$)'+
+      '<span style="font-size:9px;color:var(--txt3);display:block">Deixe em branco para usar valores do sistema</span></label>'+
+      '<input class="fi" id="pfl-extrato" type="number" step="0.01" placeholder="'+totTotal.toFixed(2)+'" oninput="pflRecalcJuros()" style="font-size:13px;font-weight:700"></div>'+
+    '<div class="fgp"><label class="fl" style="color:#ff7043">Juros de Mora (R$) <span style="font-size:9px;color:var(--txt3)">rateado proporcional</span></label>'+
+      '<input class="fi" id="pfl-jmora" type="number" step="0.01" value="0" oninput="pflRecalcJuros()"></div>'+
+    '<div class="fgp"><label class="fl" style="color:#e53935">Multa de Mora (R$) <span style="font-size:9px;color:var(--txt3)">rateado proporcional</span></label>'+
+      '<input class="fi" id="pfl-multa" type="number" step="0.01" value="0" oninput="pflRecalcJuros()"></div>'+
+    '</div>'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:8px 12px;background:rgba(0,217,148,.06);border-radius:6px">'+
+      '<span style="font-size:12px;color:var(--txt2)">Total calculado:</span>'+
+      '<strong id="pfl-total-calc" style="font-size:16px;color:var(--acc)">'+fmt(totTotal)+'</strong>'+
+    '</div>'+
+    '<div id="pfl-alerta-diff" style="display:none;margin-top:6px;font-size:11px;padding:5px 10px;border-radius:5px"></div>'+
+    '</div>'+
+
+    '<div class="fg">'+
+    '<div class="fgp"><label class="fl">Data Pagamento</label><input class="fi" id="pfl-dt" type="date" value="'+(sels.length?sels.reduce((m,p)=>p.Vencimento&&p.Vencimento<m?p.Vencimento:m,sels[0].Vencimento||hoje):hoje)+'"></div>'+
+    '<div class="fgp"><label class="fl">Portador / Conta</label><select class="fs" id="pfl-port">'+portOpts+'</select></div>'+
+    '</div>'+
+
+    '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;padding:12px;margin-top:4px">'+
+    '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">&#128210; CONTAS CONTÁBEIS</div>'+
+    '<div class="fg">'+
+    ccSel('pfl-cc-princ','&#128210; Principal / Imobilizado (10.1)',ccPrinc)+
+    ccSel('pfl-cc-juros','&#128210; Juros Contrato (4.1)',ccJuros)+
+    ccSel('pfl-cc-mora', '&#128210; Juros de Mora (4.2)',ccMora)+
+    ccSel('pfl-cc-multa','&#128210; Multa de Mora (4.3)',ccMulCC)+
+    '</div></div>';
+
+  openMo('&#x1F4B3; Baixar Parcelas em Lote', body,
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>'+
+    '<button class="btn btn-p" onclick="pflConfirmar()">&#x2705; Confirmar e Lançar</button>');
+  setTimeout(pflRecalcJuros, 50);
+}
+
+// ── Recálculo de juros proporcional ao extrato ────────────────────────────────
+function pflRecalcJuros() {
+  const sels    = window._pfLoteSels || [];
+  const extrato = parseFloat(document.getElementById('pfl-extrato')?.value);
+  const jmora   = parseFloat(document.getElementById('pfl-jmora')?.value) || 0;
+  const multa   = parseFloat(document.getElementById('pfl-multa')?.value) || 0;
+
+  const totPrinc = sels.reduce((s,p) => s+(p.VlrPrincipal||0), 0);
+  const totJuros = sels.reduce((s,p) => s+(p.Juros||0), 0);
+
+  // Juros do contrato = extrato - principal - mora - multa
+  // Principal é fixo; apenas os juros de contrato são redistribuídos
+  let novosJurosTotal = (!isNaN(extrato) && extrato > 0)
+    ? extrato - totPrinc - jmora - multa
+    : totJuros;
+  const usandoExtrato = !isNaN(extrato) && extrato > 0;
+
+  // Peso pelo principal (parcelas carência usam peso pelo juros original)
+  const pesoBase = p => (p.VlrPrincipal||0) > 0 ? (p.VlrPrincipal||0) : (p.Juros||0);
+  const somaPeso = sels.reduce((s,p) => s+pesoBase(p), 0);
+
+  let somaJCalc = 0;
+  const novosJuros = sels.map((p, i) => {
+    if (i === sels.length - 1)
+      return Math.round((novosJurosTotal - somaJCalc)*100)/100;
+    const j = Math.round(novosJurosTotal * (somaPeso>0 ? pesoBase(p)/somaPeso : 1/sels.length) * 100)/100;
+    somaJCalc += j;
+    return j;
+  });
+  window._pfLoteNovosJuros = novosJuros;
+
+  // Atualizar tabela
+  sels.forEach((p, i) => {
+    const jur = novosJuros[i];
+    const isCarencia = (p.TipoParcela||'').toLowerCase()==='carencia';
+    const tot = (isCarencia?0:(p.VlrPrincipal||0)) + jur;
+    const jEl = document.getElementById('pfl-jur-'+p.ID);
+    const tEl = document.getElementById('pfl-tot-'+p.ID);
+    if (jEl) jEl.textContent = 'R$ '+jur.toLocaleString('pt-BR',{minimumFractionDigits:2});
+    if (tEl) tEl.textContent = 'R$ '+tot.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  });
+
+  const totJCalc  = novosJuros.reduce((s,j)=>s+j,0);
+  const totGCalc  = Math.round((totPrinc+totJCalc+jmora+multa)*100)/100;
+  const jDisp  = document.getElementById('pfl-tot-juros-display');
+  const tDisp  = document.getElementById('pfl-tot-geral-display');
+  const cDisp  = document.getElementById('pfl-total-calc');
+  if (jDisp) jDisp.textContent = 'R$ '+totJCalc.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  if (tDisp) tDisp.textContent = 'R$ '+totGCalc.toLocaleString('pt-BR',{minimumFractionDigits:2});
+  if (cDisp) cDisp.textContent = 'R$ '+totGCalc.toLocaleString('pt-BR',{minimumFractionDigits:2});
+
+  const alerta = document.getElementById('pfl-alerta-diff');
+  if (alerta && usandoExtrato) {
+    const diff = Math.abs(extrato - totGCalc);
+    alerta.style.display = '';
+    if (diff <= 0.01) {
+      alerta.style.color='#00d994'; alerta.style.background='rgba(0,217,148,.08)';
+      alerta.textContent = '✅ Total calculado bate com o extrato — R$ '+extrato.toLocaleString('pt-BR',{minimumFractionDigits:2});
+    } else {
+      alerta.style.color='#f9a825'; alerta.style.background='rgba(249,168,37,.08)';
+      alerta.textContent = '⚠ Diferença de R$ '+diff.toLocaleString('pt-BR',{minimumFractionDigits:2})+' — verifique mora/multa.';
+    }
+  } else if (alerta) alerta.style.display = 'none';
+}
+
+// ── Confirmar baixa em lote ───────────────────────────────────────────────────
+async function pflConfirmar() {
+  const sels       = window._pfLoteSels || [];
+  const novosJuros = window._pfLoteNovosJuros;
+  if (!sels.length) return;
+
+  const port  = parseInt(document.getElementById('pfl-port')?.value) || null;
+  const dtpag = document.getElementById('pfl-dt')?.value || new Date().toISOString().slice(0,10);
+  const jmora = parseFloat(document.getElementById('pfl-jmora')?.value) || 0;
+  const multa = parseFloat(document.getElementById('pfl-multa')?.value) || 0;
+  const ccPri = parseInt(document.getElementById('pfl-cc-princ')?.value) || null;
+  const ccJur = parseInt(document.getElementById('pfl-cc-juros')?.value) || null;
+  const ccMor = parseInt(document.getElementById('pfl-cc-mora')?.value)  || null;
+  const ccMul = parseInt(document.getElementById('pfl-cc-multa')?.value) || ccMor;
+
+  // Rateio proporcional de mora/multa pelo principal
+  const totPrinc = sels.reduce((s,p)=>s+(p.VlrPrincipal||0),0);
+  let somaJM=0, somaMul=0;
+
+  const btn = document.querySelector('#mo-f .btn-p');
+  if (btn) { btn.disabled=true; btn.textContent='⟳ Processando...'; }
+
+  let ok=0, errs=0;
+  for (let i=0; i<sels.length; i++) {
+    const p   = sels[i];
+    const jur = novosJuros ? novosJuros[i] : (p.Juros||0);
+    const isCarencia = (p.TipoParcela||'').toLowerCase()==='carencia';
+    const pri = isCarencia ? 0 : (p.VlrPrincipal||0);
+    const w   = totPrinc>0 ? (p.VlrPrincipal||0)/totPrinc : 1/sels.length;
+
+    let jmoraP, multaP;
+    if (i===sels.length-1) {
+      jmoraP = Math.round((jmora-somaJM)*100)/100;
+      multaP = Math.round((multa-somaMul)*100)/100;
+    } else {
+      jmoraP = Math.round(jmora*w*100)/100; somaJM  += jmoraP;
+      multaP = Math.round(multa*w*100)/100; somaMul += multaP;
+    }
+    const total = pri+jur+jmoraP+multaP;
+
+    const r = await api('/parcelas_financiamento/'+p.ID+'/pagar', {
+      method:'POST',
+      body: JSON.stringify({
+        valor_pago:total, valor_principal:pri, valor_juros:jur,
+        valor_juros_mora:jmoraP, valor_multa_mora:multaP,
+        portador:port, data_pagamento:dtpag,
+        cc_principal:ccPri, cc_juros:ccJur, cc_mora:ccMor, cc_multa:ccMul
+      })
+    });
+    if (r&&r.message) ok++; else errs++;
+  }
+
+  closeMo();
+  toast(ok+' parcela(s) baixada(s)'+(errs?' · '+errs+' com erro':''));
+  pfBuscar();
+}
+
+
+function pcCCBadge(label, cc, cor, isSavedDefault) {
+  if (!cc) return '<div style="font-size:10px;color:var(--txt3);margin-bottom:3px">'+label+': <em>— não cadastrada</em></div>';
+  var nome = cc.IDGrupo ? cc.IDGrupo + ' — ' + cc.ContaContabil : cc.ContaContabil;
+  var tag  = isSavedDefault
+    ? '<span style="font-size:9px;background:rgba(0,217,148,.15);color:var(--acc);border-radius:3px;padding:1px 5px;margin-left:4px">padrão</span>'
+    : '';
+  return '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:11px">'+
+    '<span style="color:var(--txt3);min-width:100px">'+label+':</span>'+
+    '<span style="background:rgba(255,255,255,.06);border:1px solid var(--bor);border-radius:4px;'+
+    'padding:2px 8px;color:'+cor+';font-weight:600">'+nome+'</span>'+tag+
+  '</div>';
+}
+
+
+async function pagarParcFin(id){
+  const todos = window._pfTodos || [];
+  const ports = window._pfPorts || await api('/portadores');
+  const contas = await api('/contas_contabil');
+  // Tenta achar em memória; se não encontrar, busca diretamente na API
+  let p = todos.find(x=>x.ID===id);
+  if (!p) return toast('Parcela não encontrada — recarregue a tela de parcelas','er');
+
+  const isCarencia = (p.TipoParcela||'').toLowerCase() === 'carencia';
+  const hoje = new Date().toISOString().slice(0,10);
+  const vencida = p.Vencimento && p.Vencimento < hoje;
+  const vlrPri = isCarencia ? 0 : (p.VlrPrincipal || 0);
+  const vlrJur = p.Juros || 0;
+
+  const portOpts = ports.map(pt=>'<option value="'+pt.ID+'">'+pt.Portador+'</option>').join('');
+
+  function findCC(grupo) { return contas.find(cc => cc.IDGrupo && String(cc.IDGrupo).trim() === grupo) || null; }
+  const ccJurosAuto = findCC('4.1') || findCC('4.1.0') || contas.find(cc => /juros.*empr|empréstimo|financiam/i.test(cc.ContaContabil||'')) || null;
+  const ccMoraAuto  = findCC('4.2') || findCC('4.2.0') || contas.find(cc => /juro.*mora/i.test(cc.ContaContabil||'')) || null;
+  const ccMultaAuto = findCC('4.3') || findCC('4.3.0') || contas.find(cc => /multa.*mora/i.test(cc.ContaContabil||'')) || null;
+  const ccPrincAuto = findCC('10.1') || null;
+  const ccMoraFinal  = ccMoraAuto  || ccMultaAuto || null;
+  const ccMultaFinal = ccMultaAuto || ccMoraAuto  || null;
+
+  function ccAutoSel(id_el, label, ccObj) {
+    const opts = '<option value="">— Selecione —</option>' +
+      contas.map(c => '<option value="'+c.ID+'"'+(ccObj && c.ID===ccObj.ID?' selected':'')+'>'+
+        (c.IDGrupo ? c.IDGrupo+' — ' : '')+c.ContaContabil+'</option>').join('');
+    return '<div class="fgp ff" style="margin-bottom:2px">'+
+      '<label class="fl" style="font-size:10px;color:var(--txt3)">'+label+'</label>'+
+      '<select class="fs" id="'+id_el+'" style="font-size:11px">'+opts+'</select></div>';
+  }
+
+  const body =
+    '<div style="background:rgba(0,217,148,.06);border:1px solid rgba(0,217,148,.2);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px">'+
+    '<strong>'+(p.NContrato||'—')+' · '+(p.Placa||p.Modelo||'—')+'</strong>'+
+    '<div style="display:flex;gap:12px;margin-top:4px;font-size:11px;color:var(--txt2);flex-wrap:wrap">'+
+    '<span>'+(isCarencia?'Carência':'Amortização')+' — Parcela '+p.Parcela+'</span>'+
+    '<span>Vencimento: <strong style="color:'+(vencida?'var(--dng)':'var(--txt)')+'">'+fmtD(p.Vencimento)+'</strong></span>'+
+    (vencida ? '<span style="color:var(--dng);font-weight:600">⚠️ VENCIDA — preencha mora se houver</span>' : '')+
+    '</div></div>'+
+
+    '<div class="fg">'+
+    '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;padding:12px;margin-bottom:8px;width:100%">'+
+    '<div style="font-size:11px;font-weight:700;color:var(--txt2);margin-bottom:8px">VALORES DO PAGAMENTO</div>'+
+    '<div class="fg">'+
+    (isCarencia ? '' :
+      '<div class="fgp"><label class="fl" style="color:var(--acc2)">Principal (R$)</label>'+
+      '<input class="fi" id="pfd-pri" type="number" step="0.01" value="'+vlrPri.toFixed(2)+'" oninput="pfdRecalc()"></div>')+
+    '<div class="fgp"><label class="fl" style="color:#f9a825">Juros Contrato (R$) <span style="font-size:9px;color:var(--txt3)">ajuste conforme boleto</span></label>'+
+    '<input class="fi" id="pfd-jur" type="number" step="0.01" value="'+vlrJur.toFixed(2)+'" oninput="pfdRecalc()"></div>'+
+    '<div class="fgp"><label class="fl" style="color:#ff7043">Juros de Mora (R$) <span style="font-size:9px;color:var(--txt3)">por atraso</span></label>'+
+    '<input class="fi" id="pfd-jmora" type="number" step="0.01" value="0" oninput="pfdRecalc()"></div>'+
+    '<div class="fgp"><label class="fl" style="color:#e53935">Multa de Mora (R$) <span style="font-size:9px;color:var(--txt3)">por atraso</span></label>'+
+    '<input class="fi" id="pfd-multa" type="number" step="0.01" value="0" oninput="pfdRecalc()"></div>'+
+    '</div>'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:8px 12px;background:rgba(0,217,148,.06);border-radius:6px">'+
+    '<span style="font-size:12px;color:var(--txt2)">Total a Pagar:</span>'+
+    '<strong id="pfd-total-label" style="font-size:16px;color:var(--acc)">R$ 0,00</strong>'+
+    '</div></div>'+
+
+    '<div class="fgp"><label class="fl">Data Pagamento</label>'+
+    '<input class="fi" id="pfd-dt" type="date" value="'+(p.Vencimento||hoje)+'"></div>'+
+    '<div class="fgp"><label class="fl">Portador / Conta</label>'+
+    '<select class="fs" id="pfd-port">'+portOpts+'</select></div>'+
+
+    '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;padding:12px;margin-top:8px;width:100%">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'+
+    '<div style="font-size:11px;font-weight:700;color:var(--txt2)">&#128210; CONTAS CONTÁBEIS</div>'+
+    '<button type="button" onclick="pfdToggleCC()" style="background:none;border:none;color:var(--txt3);font-size:10px;cursor:pointer;text-decoration:underline" id="pfd-cc-toggle">alterar</button>'+
+    '</div>'+
+    '<div id="pfd-cc-badges">'+
+    pcCCBadge("Juros Contrato", ccJurosAuto,  "#f9a825")+
+    pcCCBadge("Juros de Mora",  ccMoraFinal,  "#ff7043")+
+    pcCCBadge("Multa de Mora",  ccMultaFinal, "#e53935")+
+    (isCarencia ? "" : pcCCBadge("Principal", ccPrincAuto, "var(--acc2)"))+
+    "</div>"+
+    '<div id="pfd-cc-selects" style="display:none">'+
+    ccAutoSel("pfd-cc-juros",  "&#128210; Juros Contrato (padrão: 4.1)", ccJurosAuto)+
+    ccAutoSel("pfd-cc-mora",   "&#128210; Juros de Mora  (padrão: 4.2)", ccMoraFinal)+
+    ccAutoSel("pfd-cc-multa",  "&#128210; Multa de Mora  (padrão: 4.3)", ccMultaFinal)+
+    (isCarencia ? "" : ccAutoSel("pfd-cc-princ", "&#128210; Principal / Imobilizado (10.1)", ccPrincAuto))+
+    "</div></div>"+
+    "</div>";
+
+  openMo("&#x1F4B3; Baixar Parcela Financiamento", body,
+    '<button class="btn btn-s" onclick="closeMo()">Cancelar</button>'+
+    '<button class="btn btn-p" onclick="confirmarPagFin('+id+')">&#x2705; Confirmar e Lançar no Caixa</button>');
+  pfdRecalc();
+}
+
+function pfdRecalc(){
+  const pri   = parseFloat(document.getElementById('pfd-pri')?.value)   || 0;
+  const jur   = parseFloat(document.getElementById('pfd-jur')?.value)   || 0;
+  const jmora = parseFloat(document.getElementById('pfd-jmora')?.value) || 0;
+  const multa = parseFloat(document.getElementById('pfd-multa')?.value) || 0;
+  const tot   = pri + jur + jmora + multa;
+  const lbl = document.getElementById('pfd-total-label');
+  if (lbl) lbl.textContent = 'R$ ' + tot.toLocaleString('pt-BR', {minimumFractionDigits:2});
+}
+
+function pfdToggleCC(){
+  var sel = document.getElementById('pfd-cc-selects');
+  var bad = document.getElementById('pfd-cc-badges');
+  var btn = document.getElementById('pfd-cc-toggle');
+  if (!sel) return;
+  var hidden = sel.style.display === 'none';
+  sel.style.display = hidden ? '' : 'none';
+  bad.style.display = hidden ? 'none' : '';
+  btn.textContent   = hidden ? 'fechar' : 'alterar';
+}
+
+async function confirmarPagFin(id){
+  const pri   = parseFloat(document.getElementById('pfd-pri')?.value)   || 0;
+  const jur   = parseFloat(document.getElementById('pfd-jur')?.value)   || 0;
+  const jmora = parseFloat(document.getElementById('pfd-jmora')?.value) || 0;
+  const multa = parseFloat(document.getElementById('pfd-multa')?.value) || 0;
+  const port  = parseInt(document.getElementById('pfd-port')?.value)    || null;
+  const dtpag = document.getElementById('pfd-dt')?.value || new Date().toISOString().slice(0,10);
+  const ccPri  = parseInt(document.getElementById('pfd-cc-princ')?.value) || null;
+  const ccJur  = parseInt(document.getElementById('pfd-cc-juros')?.value) || null;
+  const ccMor  = parseInt(document.getElementById('pfd-cc-mora')?.value)  || null;
+  const ccMulEl = document.getElementById('pfd-cc-multa');
+  const ccMul  = ccMulEl ? (parseInt(ccMulEl.value) || ccMor) : ccMor;
+  const total  = pri + jur + jmora + multa;
+  if (!total) return toast('Informe ao menos um valor', 'er');
+
+  const r = await api('/parcelas_financiamento/'+id+'/pagar', {
+    method:'POST',
+    body: JSON.stringify({
+      valor_pago: total, valor_principal: pri, valor_juros: jur,
+      valor_juros_mora: jmora, valor_multa_mora: multa,
+      portador: port, data_pagamento: dtpag,
+      cc_principal: ccPri, cc_juros: ccJur, cc_mora: ccMor, cc_multa: ccMul
+    })
+  });
+  closeMo(); toast(r.message||'Registrado');
+  if (window._pfTodos) {
+    const p = window._pfTodos.find(x=>x.ID===id);
+    if (p) { p.Situacao='Paga'; p.Pagamento=dtpag; }
+  }
+  pfBuscar();
+}
+
+// ─── CONTRATOS ALUGUEL ──────────────────────────────────────────────────────────
+
+
+// ─── PLANOS DE ALUGUEL ────────────────────────────────────────────────────────
+function importar_pdf_fin() {
+  document.getElementById('tb-actions').innerHTML = '';
+  document.getElementById('content').innerHTML = `
+    <div class="fa">
+      <div style="max-width:900px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+          <div style="width:44px;height:44px;background:var(--acc);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px">📄</div>
+          <div>
+            <div style="font-size:18px;font-weight:700">Importar PDF BNB / FNE</div>
+            <div style="font-size:12px;color:var(--txt2)">Leia a simulação do BNB, revise os dados e gere a planilha</div>
+          </div>
+        </div>
+        <div id="pdf-step1" style="background:var(--sur2);border:2px dashed var(--bor);border-radius:12px;padding:40px;text-align:center;margin-bottom:16px;cursor:pointer" onclick="document.getElementById('pdf-file-inp').click()">
+          <div style="font-size:48px;margin-bottom:12px">📤</div>
+          <div style="font-size:15px;font-weight:600;margin-bottom:6px">Clique aqui ou arraste o PDF</div>
+          <div style="font-size:12px;color:var(--txt2);margin-bottom:16px">PDF de Simulação Cartão BNB / FNE</div>
+          <input type="file" id="pdf-file-inp" accept=".pdf" style="display:none">
+          <button class="btn btn-p" onclick="event.stopPropagation();document.getElementById('pdf-file-inp').click()">📂 Selecionar PDF</button>
+        </div>
+        <div id="pdf-loading" style="display:none;text-align:center;padding:40px">
+          <div style="font-size:40px">⏳</div>
+          <div style="margin-top:12px;color:var(--txt2);font-size:14px">Processando PDF, aguarde...</div>
+        </div>
+        <div id="pdf-erro" style="display:none;background:rgba(229,57,53,.1);border:1px solid rgba(229,57,53,.3);border-radius:8px;padding:14px;color:var(--dng);font-size:13px;margin-bottom:12px"></div>
+        <div id="pdf-revisao" style="display:none"></div>
+      </div>
+    </div>`;
+
+  // Aguardar DOM renderizar antes de adicionar listeners
+  setTimeout(function() {
+    const inp = document.getElementById('pdf-file-inp');
+    const dropArea = document.getElementById('pdf-step1');
+    if (!inp || !dropArea) return;
+
+    inp.addEventListener('change', function() {
+      if (this.files && this.files[0]) pdfProcessar(this.files[0]);
+    });
+
+    dropArea.addEventListener('dragover', function(e) {
+      e.preventDefault(); e.stopPropagation();
+      dropArea.style.borderColor = 'var(--acc)';
+      dropArea.style.background  = 'rgba(0,217,148,.05)';
+    });
+    dropArea.addEventListener('dragleave', function() {
+      dropArea.style.borderColor = 'var(--bor)';
+      dropArea.style.background  = 'var(--sur2)';
+    });
+    dropArea.addEventListener('drop', function(e) {
+      e.preventDefault(); e.stopPropagation();
+      dropArea.style.borderColor = 'var(--bor)';
+      dropArea.style.background  = 'var(--sur2)';
+      const f = e.dataTransfer.files[0];
+      if (f && f.name.toLowerCase().endsWith('.pdf')) pdfProcessar(f);
+      else toast('Apenas arquivos PDF são aceitos', 'er');
+    });
+  }, 50);
+}
+
+
+
+async function pdfProcessar(file) {
+  const step1   = document.getElementById('pdf-step1');
+  const loading = document.getElementById('pdf-loading');
+  const revisao = document.getElementById('pdf-revisao');
+  const erroDiv = document.getElementById('pdf-erro');
+
+  if (step1)   step1.style.display   = 'none';
+  if (loading) loading.style.display = 'block';
+  if (revisao) revisao.style.display = 'none';
+  if (erroDiv) erroDiv.style.display = 'none';
+
+  const fd = new FormData();
+  fd.append('file', file);
+
+  try {
+    const res  = await fetch('/api/financiamentos/importar_pdf', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    if (!data.parcelas || data.parcelas.length === 0) throw new Error('Nenhuma parcela encontrada no PDF');
+    _pdfDados = data;
+    if (loading) loading.style.display = 'none';
+    pdfMostrarRevisao(data);
+  } catch (e) {
+    if (loading) loading.style.display = 'none';
+    if (step1)   step1.style.display   = 'block';
+    if (erroDiv) { erroDiv.style.display = 'block'; erroDiv.textContent = '❌ Erro: ' + e.message; }
+    toast('Erro ao processar PDF: ' + e.message, 'er');
+  }
+}
+
+function pdfMostrarRevisao(data) {
+  document.getElementById('pdf-loading').style.display = 'none';
+  const cab = data.cabecalho || {};
+  const totais = data.totais || {};
+  const parcelas = data.parcelas || [];
+  const nCar = parcelas.filter(p => p.tipo === 'Carencia').length;
+  const nPrinc = parcelas.filter(p => p.tipo === 'Principal').length;
+
+  // ── Cabeçalho editável ──────────────────────────────────────────────────
+  const cabHtml = `
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:16px;margin-bottom:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--txt2);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
+        📋 DADOS DO CONTRATO
+        <span style="font-size:10px;color:var(--txt3);font-weight:400">Campos editáveis — corrija se necessário</span>
+      </div>
+      <div class="fg">
+        <div class="fgp"><label class="fl">Valor do Empréstimo (R$)</label>
+          <input class="fi" id="pc-valor" type="number" step="0.01" value="${cab.valor_emprestimo||0}"></div>
+        <div class="fgp"><label class="fl">Data da Contratação</label>
+          <input class="fi" id="pc-dtcontr" value="${cab.data_contratacao||''}"></div>
+        <div class="fgp"><label class="fl">Prazo Total (meses)</label>
+          <input class="fi" id="pc-prazo" type="number" value="${cab.prazo_meses||0}"></div>
+        <div class="fgp"><label class="fl">Carência (meses)</label>
+          <input class="fi" id="pc-carencia" type="number" value="${cab.carencia_meses||0}"></div>
+        <div class="fgp"><label class="fl">Qtde Pgtos Principal</label>
+          <input class="fi" id="pc-qtdprinc" type="number" value="${cab.qtd_principal||0}"></div>
+        <div class="fgp"><label class="fl">Data 1ª Prestação Principal</label>
+          <input class="fi" id="pc-dt1princ" value="${cab.data_1a_principal||''}"></div>
+        <div class="fgp"><label class="fl">Data Vencimento Final</label>
+          <input class="fi" id="pc-dtvenc" value="${cab.data_vencimento_final||''}"></div>
+        <div class="fgp"><label class="fl">Data 1º Pgto Juros</label>
+          <input class="fi" id="pc-dt1jur" value="${cab.data_1o_juros||''}"></div>
+        <div class="fgp"><label class="fl">Taxa a.a. sem Bônus (%)</label>
+          <input class="fi" id="pc-taxasb" type="number" step="0.0001" value="${cab.taxa_aa_sem_bonus||0}"></div>
+        <div class="fgp"><label class="fl">Taxa a.a. com Bônus (%)</label>
+          <input class="fi" id="pc-taxacb" type="number" step="0.0001" value="${cab.taxa_aa_com_bonus||0}"></div>
+      </div>
+    </div>`;
+
+  // ── Cards de totais ─────────────────────────────────────────────────────
+  const totHtml = `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
+      ${[
+        ['Total Parcelas','',parcelas.length,''],
+        ['Carência / Principal', '', nCar+' / '+nPrinc, ''],
+        ['Total Juros (s/ Bônus)', 'var(--dng)', fmt(totais.total_juros_sb||0), ''],
+        ['Total Juros (c/ Bônus)', 'var(--acc2)', fmt(totais.total_juros_cb||0), ''],
+        ['Total Principal', 'var(--acc)', fmt(totais.total_principal||0), ''],
+        ['Total Geral (s/ Bônus)', 'var(--txt)', fmt(totais.total_geral_sb||0), ''],
+      ].map(([lbl,cor,val]) => `
+        <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;padding:10px">
+          <div style="font-size:10px;color:var(--txt3);margin-bottom:4px">${lbl}</div>
+          <div style="font-size:15px;font-weight:700;color:${cor||'var(--txt)'}">${val}</div>
+        </div>`).join('')}
+    </div>`;
+
+  // ── Tabela de parcelas editável ─────────────────────────────────────────
+  const parcelasRows = parcelas.map((p, idx) => {
+    const isCar = p.tipo === 'Carencia' || p.principal === 0;
+    const bg = isCar ? 'background:rgba(254,243,199,.25)' : '';
+    return `<tr style="${bg}">
+      <td style="text-align:center;color:var(--txt2)">${p.seq}</td>
+      <td><input class="fi" style="width:105px;padding:3px 6px;font-size:11px" id="pr-dt-${idx}" value="${p.data_br||p.data}" oninput="pdfParcelaAlterada(${idx})"></td>
+      <td><input class="fi" style="width:95px;padding:3px 6px;font-size:11px;color:var(--dng)" id="pr-jsb-${idx}" type="number" step="0.01" value="${p.juros_sb||0}" oninput="pdfParcelaAlterada(${idx})"></td>
+      <td><input class="fi" style="width:95px;padding:3px 6px;font-size:11px" id="pr-princ-${idx}" type="number" step="0.01" value="${p.principal||0}" oninput="pdfParcelaAlterada(${idx})"></td>
+      <td style="text-align:right;font-weight:700;font-size:11px" id="pr-tsb-${idx}">${fmt(p.total_sb||0)}</td>
+      <td><input class="fi" style="width:95px;padding:3px 6px;font-size:11px;color:var(--acc2)" id="pr-jcb-${idx}" type="number" step="0.01" value="${p.juros_cb||0}" oninput="pdfParcelaAlterada(${idx})"></td>
+      <td style="text-align:right;font-weight:700;font-size:11px" id="pr-tcb-${idx}">${fmt(p.total_cb||0)}</td>
+      <td style="text-align:center">
+        <span style="font-size:10px;padding:2px 7px;border-radius:10px;${isCar?'background:rgba(254,243,199,.6);color:#92400e':'background:rgba(0,217,148,.1);color:var(--acc2)'}">
+          ${isCar?'Carência':'Amortiz.'}
+        </span>
+      </td>
+      <td>
+        <button class="btn btn-d btn-sm" style="padding:2px 6px;font-size:10px" onclick="pdfRemoverParcela(${idx})" title="Remover linha">✕</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const tabelaHtml = `
+    <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px;margin-bottom:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--txt2);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">
+        📅 PARCELAS EXTRAÍDAS (${parcelas.length})
+        <button class="btn btn-s btn-sm" onclick="pdfAdicionarParcela()" style="font-size:11px">+ Adicionar Linha</button>
+      </div>
+      <div class="ovf">
+        <table style="font-size:11px;width:100%">
+          <thead>
+            <tr style="background:rgba(27,58,107,.15)">
+              <th style="width:36px">Seq.</th>
+              <th>Data (DD/MM/AAAA)</th>
+              <th style="color:var(--dng)">Juros s/Bônus</th>
+              <th>Principal</th>
+              <th>Total s/Bônus</th>
+              <th style="color:var(--acc2)">Juros c/Bônus</th>
+              <th>Total c/Bônus</th>
+              <th>Tipo</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="pdf-parc-tb">${parcelasRows}</tbody>
+        </table>
+      </div>
+    </div>`;
+
+  // ── Painel de ações ─────────────────────────────────────────────────────
+  const acoesHtml = `
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;padding:14px;background:var(--sur2);border:1px solid var(--bor);border-radius:10px">
+      <button class="btn btn-s" onclick="importar_pdf_fin()">🔄 Novo PDF</button>
+      <button class="btn btn-s" onclick="pdfSalvarCabecalho()" style="color:var(--acc)">💾 Salvar Ajustes</button>
+      <button class="btn btn-p" onclick="pdfGerarXlsx()" style="min-width:180px">
+        📊 Gerar Planilha Excel (.xlsx)
+      </button>
+    </div>`;
+
+  document.getElementById('pdf-revisao').style.display = 'block';
+  document.getElementById('pdf-revisao').innerHTML = cabHtml + totHtml + tabelaHtml + acoesHtml;
+}
+
+// ── Sincroniza edições da parcela de volta ao estado ──────────────────────
+function pdfParcelaAlterada(idx) {
+  if (!_pdfDados) return;
+  const p = _pdfDados.parcelas[idx];
+  if (!p) return;
+  const jsb   = parseFloat(document.getElementById(`pr-jsb-${idx}`)?.value) || 0;
+  const princ = parseFloat(document.getElementById(`pr-princ-${idx}`)?.value) || 0;
+  const jcb   = parseFloat(document.getElementById(`pr-jcb-${idx}`)?.value) || 0;
+  p.juros_sb  = jsb;
+  p.principal = princ;
+  p.juros_cb  = jcb;
+  p.total_sb  = jsb + princ;
+  p.total_cb  = jcb + princ;
+  p.tipo      = princ === 0 ? 'Carencia' : 'Principal';
+  p.data_br   = document.getElementById(`pr-dt-${idx}`)?.value || p.data_br;
+  const tsbEl = document.getElementById(`pr-tsb-${idx}`);
+  const tcbEl = document.getElementById(`pr-tcb-${idx}`);
+  if (tsbEl) tsbEl.textContent = fmt(p.total_sb);
+  if (tcbEl) tcbEl.textContent = fmt(p.total_cb);
+}
+
+function pdfRemoverParcela(idx) {
+  if (!_pdfDados) return;
+  _pdfDados.parcelas.splice(idx, 1);
+  // Renumerar seqs
+  _pdfDados.parcelas.forEach((p, i) => { p.seq = i + 1; });
+  pdfMostrarRevisao(_pdfDados);
+}
+
+function pdfAdicionarParcela() {
+  if (!_pdfDados) return;
+  const n = _pdfDados.parcelas.length;
+  _pdfDados.parcelas.push({
+    seq: n + 1, data: '', data_br: '', juros_sb: 0, principal: 0,
+    total_sb: 0, juros_cb: 0, total_cb: 0, tipo: 'Principal'
+  });
+  pdfMostrarRevisao(_pdfDados);
+  // Scroll para o fim da tabela
+  setTimeout(() => {
+    const tb = document.getElementById('pdf-parc-tb');
+    if (tb) tb.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, 100);
+}
+
+// Lê os campos do cabeçalho e sincroniza ao estado
+function pdfSalvarCabecalho() {
+  if (!_pdfDados) return;
+  const cab = _pdfDados.cabecalho;
+  cab.valor_emprestimo     = parseFloat(document.getElementById('pc-valor')?.value) || 0;
+  cab.data_contratacao     = document.getElementById('pc-dtcontr')?.value || '';
+  cab.prazo_meses          = parseInt(document.getElementById('pc-prazo')?.value) || 0;
+  cab.carencia_meses       = parseInt(document.getElementById('pc-carencia')?.value) || 0;
+  cab.qtd_principal        = parseInt(document.getElementById('pc-qtdprinc')?.value) || 0;
+  cab.data_1a_principal    = document.getElementById('pc-dt1princ')?.value || '';
+  cab.data_vencimento_final= document.getElementById('pc-dtvenc')?.value || '';
+  cab.data_1o_juros        = document.getElementById('pc-dt1jur')?.value || '';
+  cab.taxa_aa_sem_bonus    = parseFloat(document.getElementById('pc-taxasb')?.value) || 0;
+  cab.taxa_aa_com_bonus    = parseFloat(document.getElementById('pc-taxacb')?.value) || 0;
+  // Sincronizar todas as parcelas que estão na tela
+  _pdfDados.parcelas.forEach((p, idx) => pdfParcelaAlterada(idx));
+  toast('Ajustes salvos na memória — clique em Gerar Planilha para exportar');
+}
+
+async function pdfGerarXlsx() {
+  // Salvar tudo antes de exportar
+  pdfSalvarCabecalho();
+  if (!_pdfDados || !_pdfDados.parcelas.length) return toast('Nenhuma parcela para exportar','er');
+
+  toast('Gerando planilha...');
+  try {
+    const res = await fetch('/api/financiamentos/exportar_xlsx_pdf', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(_pdfDados)
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      return toast('Erro: ' + (err.error || 'falha ao gerar'), 'er');
+    }
+    // Download automático
+    const blob = await res.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    const nome = `Simulacao_BNB_${(_pdfDados.cabecalho.data_contratacao||'').replace(/\//g,'')}.xlsx`;
+    a.href = url; a.download = nome; a.click();
+    URL.revokeObjectURL(url);
+    toast('✅ Planilha gerada e baixada com sucesso!');
+  } catch(e) {
+    toast('Erro ao gerar planilha: ' + e.message, 'er');
+  }
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ─── GESTÃO DE DOCUMENTOS DE CLIENTES ──────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// ── TELA: Tipos de Documento ───────────────────────────────────────────────────
+async function verParcelasFin(id, nc) {
+  const data = await api('/parcelas_financiamento?contrato_id=' + id);
+  // Mescla as parcelas no cache global para que pagarParcFin possa encontrá-las
+  if (!window._pfTodos) window._pfTodos = [];
+  data.forEach(p => {
+    if (!window._pfTodos.find(x => x.ID === p.ID)) window._pfTodos.push(p);
+  });
+  if (!window._pfPorts) window._pfPorts = await api('/portadores');
+
+  // Distinct plates linked to this contract
+  const placas = [...new Set(data.map(p => p.Placa).filter(Boolean))].sort();
+  const placasBadges = placas.length
+    ? placas.map(p =>
+        '<span style="background:rgba(0,217,148,.12);color:var(--acc);font-family:monospace;font-weight:700;'+
+        'padding:2px 8px;border-radius:4px;font-size:11px;margin-right:4px">' + p + '</span>'
+      ).join('')
+    : '<span style="color:var(--txt3);font-size:11px">Nenhuma placa vinculada</span>';
+
+  const placasBloco = '<div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;'+
+    'padding:8px 12px;margin-bottom:12px;font-size:11px">' +
+    '<span style="color:var(--txt3);font-size:10px;font-weight:700;letter-spacing:.4px;margin-right:8px">PLACAS VINCULADAS</span>' +
+    placasBadges + '</div>';
+
+  const rows = data.map(p => {
+    const isPaga = p.Situacao === 'Paga';
+    return '<tr>' +
+      '<td style="padding:4px 6px">' + p.Parcela + '</td>' +
+      '<td style="padding:4px 6px">' +
+        (p.Placa ? '<span style="background:rgba(0,217,148,.12);color:var(--acc);font-family:monospace;font-size:10px;padding:1px 5px;border-radius:3px">' + p.Placa + '</span>' : '—') +
+      '</td>' +
+      '<td style="padding:4px 6px">' + fmtD(p.Vencimento) + '</td>' +
+      '<td style="padding:4px 6px;text-align:right">' + fmt(p.VlrPrincipal) + '</td>' +
+      '<td style="padding:4px 6px;text-align:right">' + fmt(p.Juros) + '</td>' +
+      '<td style="padding:4px 6px;text-align:right;font-weight:700">' + fmt(p.TotalParcela) + '</td>' +
+      '<td style="padding:4px 6px">' + sBadge(p.Situacao) + '</td>' +
+      '<td style="padding:4px 6px">' + (p.Pagamento ? fmtD(p.Pagamento) : '—') + '</td>' +
+      '<td style="padding:4px 6px">' +
+        (!isPaga
+          ? '<button class="btn btn-p btn-sm" onclick="pagarParcFin(' + p.ID + ')">&#x1F4B3; Baixar</button>'
+          : '') +
+      '</td>' +
+      '</tr>';
+  }).join('');
+
+  const tabela = '<div class="ovf"><table style="font-size:11px;width:100%;border-collapse:collapse">' +
+    '<thead><tr style="background:var(--sur2)">' +
+      '<th style="padding:5px 6px;text-align:left">#</th>' +
+      '<th style="padding:5px 6px;text-align:left">Placa</th>' +
+      '<th style="padding:5px 6px;text-align:left">Vencimento</th>' +
+      '<th style="padding:5px 6px;text-align:right">Principal</th>' +
+      '<th style="padding:5px 6px;text-align:right">Juros</th>' +
+      '<th style="padding:5px 6px;text-align:right">Total</th>' +
+      '<th style="padding:5px 6px">Status</th>' +
+      '<th style="padding:5px 6px">Pagamento</th>' +
+      '<th style="padding:5px 6px"></th>' +
+    '</tr></thead>' +
+    '<tbody>' + rows + '</tbody>' +
+    '</table></div>';
+
+  openMo('Parcelas — ' + nc, placasBloco + tabela, '');
+}
+
+
+</script>
