@@ -729,6 +729,8 @@ def migrate_db():
             UpdatedAt TEXT DEFAULT CURRENT_TIMESTAMP
         )"""),
         ("_create_frota_r1_idx","_","CREATE UNIQUE INDEX IF NOT EXISTS idx_frota_r1_cod ON frota_produtos_r1(Codigo)"),
+        ("vendas_frota","ValorNF","ALTER TABLE vendas_frota ADD COLUMN ValorNF REAL DEFAULT 0"),
+        ("contas_receber","TipoVenda","ALTER TABLE contas_receber ADD COLUMN TipoVenda TEXT DEFAULT 'Normal'"),
                 ("_ca_dias_atraso","_","ALTER TABLE contratos_aluguel ADD COLUMN DiasAtraso INTEGER DEFAULT 0"),
         ("_ca_status_atraso","_","ALTER TABLE contratos_aluguel ADD COLUMN StatusAtraso TEXT DEFAULT NULL"),
         ("_ca_justif_atraso","_","ALTER TABLE contratos_aluguel ADD COLUMN JustificativaAtraso TEXT DEFAULT NULL"),
@@ -8559,12 +8561,9 @@ def vendas_frota():
                    cl.Email EmailComprador, cl.Telefone TelComprador,
                    pt.Portador NomePortador,
                    (SELECT COUNT(*) FROM contas_receber cr
-                    WHERE cr.Origem='VendaFrota' AND cr.ID_Veiculo=vf.ID_Veiculo
-                      AND vf.NLancamento != ''
-                      AND cr.Descricao LIKE '%'||vf.NVenda||'%') QtdParcelas,
+                    WHERE cr.Origem='VendaFrota' AND cr.NLancamento=vf.NVenda) QtdParcelas,
                    (SELECT SUM(cr.VlrRecebido) FROM contas_receber cr
-                    WHERE cr.Origem='VendaFrota' AND cr.ID_Veiculo=vf.ID_Veiculo
-                      AND cr.Descricao LIKE '%'||vf.NVenda||'%') VlrRecebido
+                    WHERE cr.Origem='VendaFrota' AND cr.NLancamento=vf.NVenda) VlrRecebido
             FROM vendas_frota vf
             LEFT JOIN veiculos v ON vf.ID_Veiculo = v.ID
             LEFT JOIN clientes cl ON vf.ID_Comprador = cl.ID
@@ -8619,6 +8618,7 @@ def vendas_frota():
             comprador_est  = comprador_est  or cli['Estado'] or ''
 
     vlr_venda  = float(d.get('ValorVenda') or 0)
+    vlr_nf     = float(d.get('ValorNF') or 0)
     vlr_custo  = float(vei['Valor'] or 0)
     dt_venda   = (d.get('DataVenda') or date.today().isoformat())[:10]
     cond       = d.get('CondicaoPagamento', 'A Vista')
@@ -8635,37 +8635,36 @@ def vendas_frota():
     c.execute("""INSERT INTO vendas_frota
                  (NVenda, ID_Veiculo, ID_Comprador, CompradorNome, CompradorCPFCNPJ,
                   CompradorEndereco, CompradorCidade, CompradorEstado,
-                  DataVenda, ValorVenda, ValorCusto, NFSaida,
+                  DataVenda, ValorVenda, ValorCusto, ValorNF, NFSaida,
                   CondicaoPagamento, NumeroParcelas, DataPrimeiraParcela,
                   IdPortador, Status, NLancamento, Observacao)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
               (nvenda, id_veiculo, id_comprador, comprador_nome, comprador_cpf,
                comprador_end, comprador_cid, comprador_est,
-               dt_venda, vlr_venda, vlr_custo, nf_saida,
+               dt_venda, vlr_venda, vlr_custo, vlr_nf, nf_saida,
                cond, n_parc, dt_prim, id_port,
                'Quitado' if cond == 'A Vista' else 'Pendente',
                nvenda, obs))
     id_venda = c.lastrowid
 
     # Gerar contas a receber (parcelas)
-    # Suporte a parcelas customizadas (mistas: avulsas + séries)
-    parcelas_custom = d.get('Parcelas')  # lista de {descricao, valor, data_venc, numero, total}
+    parcelas_custom = d.get('Parcelas')
     if parcelas_custom and isinstance(parcelas_custom, list) and len(parcelas_custom) > 0:
         total_parc = len(parcelas_custom)
         for p in parcelas_custom:
-            p_vlr  = round(float(p.get('valor', 0)), 2)
-            p_venc = (p.get('data_venc') or dt_venda)[:10]
-            p_num  = int(p.get('numero', 1))
-            p_desc = p.get('descricao') or f"Venda frota {nvenda} — {vei['Placa']} {vei['Modelo']} ({p_num}/{total_parc})"
+            p_vlr      = round(float(p.get('valor', 0)), 2)
+            p_venc     = (p.get('data_venc') or dt_venda)[:10]
+            p_num      = int(p.get('numero', 1))
+            p_tipo_v   = p.get('tipo_venda', 'Normal')   # 'NF', 'Indedutivel', 'Normal'
+            p_desc     = p.get('descricao') or f"Venda frota {nvenda} — {vei['Placa']} {vei['Modelo']} ({p_num}/{total_parc})"
             c.execute("""INSERT INTO contas_receber
                          (Descricao, ID_Veiculo, ID_Cliente, Parcela, TotalParcelas,
                           Vencimento, Valor, VlrRecebido, VlrPendente,
-                          Status, IdPortador, Origem, Observacao)
-                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                          Status, IdPortador, Origem, Observacao, NLancamento, TipoVenda)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                       (p_desc, id_veiculo, id_comprador, p_num, total_parc,
                        p_venc, p_vlr, 0, p_vlr,
-                       'Aberto', id_port, 'VendaFrota', obs))
-        # Atualizar NumeroParcelas no cabeçalho
+                       'Aberto', id_port, 'VendaFrota', obs, nvenda, p_tipo_v))
         c.execute("UPDATE vendas_frota SET NumeroParcelas=? WHERE ID=?", (total_parc, id_venda))
     else:
         # Fallback: parcelas iguais (comportamento antigo)
@@ -8770,12 +8769,14 @@ def venda_frota_id(id):
         row = c.fetchone()
         if not row: conn.close(); return jsonify({'error': 'Não encontrado'}), 404
         venda = dict(row)
-        # Parcelas
+        # Parcelas — usar NLancamento que é o campo correto
         c.execute("""SELECT * FROM contas_receber
-                     WHERE Origem='VendaFrota' AND ID_Veiculo=? AND Descricao LIKE ?
-                     ORDER BY Parcela""",
-                  (venda['ID_Veiculo'], f"%{venda['NVenda']}%"))
+                     WHERE Origem='VendaFrota' AND NLancamento=?
+                     ORDER BY TipoVenda DESC, Parcela""",
+                  (venda['NVenda'],))
         venda['parcelas'] = [dict(r) for r in c.fetchall()]
+        # Totais por tipo
+        venda['VlrRecebido'] = sum(p['VlrRecebido'] or 0 for p in venda['parcelas'])
         conn.close()
         return jsonify(venda)
 

@@ -2725,11 +2725,10 @@ function vwNext2() {
 
 function vwStep3(el) {
   const s3 = _VW.s3 || {};
-  const vlrVenda = parseFloat(_VW.s1?.veiculo?.Valor || 0);
-  const fipeRef  = _VW.s1?.fipeValor
+  const hoje = new Date().toISOString().slice(0,10);
+  const fipeRef = _VW.s1?.fipeValor
     ? `Valor FIPE de referência (${_VW.s1.fipeMes||'mês atual'}): <strong style="color:var(--acc2)">${_VW.s1.fipeValor}</strong>`
     : '';
-  const hoje = new Date().toISOString().slice(0,10);
 
   el.innerHTML = `
   <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:10px;padding:14px 16px;margin-bottom:14px">
@@ -2746,39 +2745,89 @@ function vwStep3(el) {
         <input class="fi" id="vw-nf" value="${s3['vw-nf']||''}" placeholder="000123" style="font-family:monospace">
       </div>
       <div class="fgp">
+        <label class="fl" style="color:#185fa5;font-weight:700">Valor NF de Saída (R$) *</label>
+        <input class="fi" id="vw-vlrnf" type="number" step="0.01" min="0"
+          value="${s3['vw-vlrnf']||''}" placeholder="Valor da nota fiscal"
+          style="border-color:rgba(26,140,255,.4)" oninput="vwAtualizarTotalVenda()">
+      </div>
+      <div class="fgp">
         <label class="fl">Data da Venda *</label>
         <input class="fi" id="vw-data" type="date" value="${s3['vw-data']||hoje}">
       </div>
     </div>
-    ${fipeRef?`<div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.15);border-radius:8px;padding:7px 12px;font-size:11px;color:var(--txt2);margin-top:4px">${fipeRef}</div>`:''}
-  </div>
-
-  <div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.2);border-radius:10px;padding:14px 16px;margin-bottom:14px">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px">
-      <div style="font-size:11px;font-weight:700;color:var(--acc2);letter-spacing:1px">💳 CONDIÇÕES DE PAGAMENTO</div>
-      <div style="text-align:right">
-        <div style="font-size:10px;color:var(--txt3);margin-bottom:2px">Distribuído / Total</div>
-        <div>
-          <span style="font-size:16px;font-weight:700;color:var(--acc)" id="vw-total-conf">R$ 0,00</span>
-          <span style="font-size:13px;color:var(--txt3)"> / </span>
-          <span style="font-size:16px;font-weight:700;color:var(--acc2)" id="vw-total-venda">${s3['vw-valor']?'R$ '+parseFloat(s3['vw-valor']).toLocaleString('pt-BR',{minimumFractionDigits:2}):'R$ 0,00'}</span>
-        </div>
-        <div id="vw-restante-msg" style="font-size:11px;margin-top:2px;color:var(--txt3)"></div>
+    <div id="vw-resumo-valores" style="background:var(--bg);border:0.5px solid var(--bdr);border-radius:8px;padding:10px 14px;margin-top:10px;display:none">
+      <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:0.5px solid var(--bdr)">
+        <span style="font-size:12px;color:var(--txt2)">Valor da venda</span><span style="font-size:12px;font-weight:500" id="vw-res-venda">—</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:0.5px solid var(--bdr)">
+        <span style="font-size:12px;color:var(--txt2)">Valor NF de saída <span style="font-size:10px;background:#e6f1fb;color:#185fa5;padding:1px 6px;border-radius:8px;margin-left:4px">NF fiscal</span></span>
+        <span style="font-size:12px;font-weight:500;color:#185fa5" id="vw-res-nf">—</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:5px 0">
+        <span style="font-size:12px;color:var(--txt2)">Parte indedutível <span style="font-size:10px;background:#faeeda;color:#854f0b;padding:1px 6px;border-radius:8px;margin-left:4px">automático</span></span>
+        <span style="font-size:12px;font-weight:500;color:#ba7517" id="vw-res-ined">—</span>
       </div>
     </div>
-    <div style="height:4px;border-radius:2px;background:var(--bdr);margin-bottom:14px;overflow:hidden">
-      <div id="vw-prog" style="height:100%;border-radius:2px;background:var(--acc);width:0%;transition:width .3s,background .3s"></div>
+    ${fipeRef?`<div style="background:rgba(26,140,255,.05);border:1px solid rgba(26,140,255,.15);border-radius:8px;padding:7px 12px;font-size:11px;color:var(--txt2);margin-top:8px">${fipeRef}</div>`:''}
+  </div>
+
+  <!-- BLOCO NF FISCAL -->
+  <div style="background:rgba(26,140,255,.04);border:1px solid #378add;border-radius:10px;padding:14px 16px;margin-bottom:12px">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;font-weight:700;background:#e6f1fb;color:#185fa5;padding:3px 10px;border-radius:12px">📄 NF fiscal</span>
+        <span style="font-size:11px;color:var(--txt2)">Parcelas referentes ao valor da nota fiscal</span>
+      </div>
+      <div style="text-align:right">
+        <span style="font-size:11px;color:var(--txt2)">Distribuído</span><br>
+        <span style="font-size:14px;font-weight:700;color:#185fa5" id="vw-nf-conf">R$ 0,00</span>
+        <span style="font-size:12px;color:var(--txt2)"> / </span>
+        <span style="font-size:12px;font-weight:500;color:#185fa5" id="vw-nf-esperado">R$ 0,00</span>
+        <div id="vw-nf-status" style="font-size:10px;margin-top:1px"></div>
+      </div>
     </div>
+    <div id="vw-blocos-nf"></div>
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <button class="btn btn-s" onclick="vwAddAvulsa('NF')" style="border-style:dashed;border-color:rgba(26,140,255,.5);color:#185fa5;font-size:12px">+ Parcela avulsa</button>
+      <button class="btn btn-s" onclick="vwAddSerie('NF')" style="border-style:dashed;border-color:rgba(26,140,255,.5);color:#185fa5;font-size:12px">+ Série mensal</button>
+    </div>
+  </div>
 
-    <div id="vw-blocos"></div>
+  <!-- BLOCO INDEDUTÍVEL -->
+  <div style="background:rgba(186,117,23,.04);border:1px solid #ba7517;border-radius:10px;padding:14px 16px;margin-bottom:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;font-weight:700;background:#faeeda;color:#854f0b;padding:3px 10px;border-radius:12px">💰 Parte indedutível</span>
+        <span style="font-size:11px;color:var(--txt2)">Valor fora da NF fiscal</span>
+      </div>
+      <div style="text-align:right">
+        <span style="font-size:11px;color:var(--txt2)">Distribuído</span><br>
+        <span style="font-size:14px;font-weight:700;color:#ba7517" id="vw-ined-conf">R$ 0,00</span>
+        <span style="font-size:12px;color:var(--txt2)"> / </span>
+        <span style="font-size:12px;font-weight:500;color:#ba7517" id="vw-ined-esperado">R$ 0,00</span>
+        <div id="vw-ined-status" style="font-size:10px;margin-top:1px"></div>
+      </div>
+    </div>
+    <div id="vw-blocos-ined"></div>
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <button class="btn btn-s" onclick="vwAddAvulsa('Indedutivel')" style="border-style:dashed;border-color:rgba(186,117,23,.5);color:#854f0b;font-size:12px">+ Parcela avulsa</button>
+      <button class="btn btn-s" onclick="vwAddSerie('Indedutivel')" style="border-style:dashed;border-color:rgba(186,117,23,.5);color:#854f0b;font-size:12px">+ Série mensal</button>
+    </div>
+  </div>
 
-    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <button class="btn btn-s" onclick="vwAddAvulsa()" style="border-style:dashed;font-size:12px">
-        + Parcela avulsa
-      </button>
-      <button class="btn btn-s" onclick="vwAddSerie()" style="border-style:dashed;border-color:rgba(26,140,255,.4);color:var(--acc2);font-size:12px">
-        + Série mensal
-      </button>
+  <!-- Barra de distribuição total -->
+  <div style="background:var(--sur2);border:1px solid var(--bor);border-radius:8px;padding:10px 14px;margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+      <span style="font-size:11px;color:var(--txt2)">Distribuição total</span>
+      <span id="vw-total-msg" style="font-size:11px"></span>
+    </div>
+    <div style="height:6px;border-radius:3px;background:var(--bdr);overflow:hidden;display:flex">
+      <div id="vw-prog-nf"   style="height:6px;background:#378add;transition:width .3s;width:0%"></div>
+      <div id="vw-prog-ined" style="height:6px;background:#ba7517;transition:width .3s;width:0%"></div>
+    </div>
+    <div style="display:flex;gap:14px;margin-top:5px;font-size:11px;color:var(--txt2)">
+      <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#378add;margin-right:4px;vertical-align:middle"></span>NF fiscal: <strong id="vw-leg-nf">R$ 0</strong></span>
+      <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ba7517;margin-right:4px;vertical-align:middle"></span>Indedutível: <strong id="vw-leg-ined">R$ 0</strong></span>
     </div>
   </div>
 
@@ -2802,7 +2851,6 @@ function vwStep3(el) {
     </button>
   </div>`;
 
-  // Portadores
   fetch('/api/portadores').then(r=>r.json()).then(ports => {
     const sel = document.getElementById('vw-portador');
     if (!sel) return;
@@ -2815,64 +2863,113 @@ function vwStep3(el) {
     });
   });
 
-  // Restaurar blocos salvos ou adicionar defaults
+  // Restaurar blocos salvos
   if (s3.blocos && s3.blocos.length) {
     s3.blocos.forEach(b => {
-      if (b.tipo === 'avulsa') vwAddAvulsa(b);
-      else                     vwAddSerie(b);
+      if (b.tipo === 'avulsa') vwAddAvulsa(b.tipo_venda || 'NF', b);
+      else                     vwAddSerie(b.tipo_venda || 'NF', b);
     });
   } else {
-    vwAddSerie();   // começar com 1 série
+    vwAddSerie('NF');
+    vwAddSerie('Indedutivel');
   }
   vwRecalcular();
 }
 
 // ── Recalcular totais ─────────────────────────────────────────────────────────
 function vwAtualizarTotalVenda() {
-  const vlr = parseFloat(document.getElementById('vw-valor')?.value || 0);
-  const el  = document.getElementById('vw-total-venda');
-  if (el) el.textContent = 'R$ ' + vlr.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const vlrVenda = parseFloat(document.getElementById('vw-valor')?.value || 0);
+  const vlrNF    = parseFloat(document.getElementById('vw-vlrnf')?.value || 0);
+  const vlrIned  = Math.max(0, vlrVenda - vlrNF);
+  const res = document.getElementById('vw-resumo-valores');
+  if (res) {
+    res.style.display = vlrVenda > 0 ? '' : 'none';
+    const el1 = document.getElementById('vw-res-venda');
+    const el2 = document.getElementById('vw-res-nf');
+    const el3 = document.getElementById('vw-res-ined');
+    if (el1) el1.textContent = vwFmt(vlrVenda);
+    if (el2) el2.textContent = vwFmt(vlrNF);
+    if (el3) el3.textContent = vwFmt(vlrIned);
+  }
+  const espNF   = document.getElementById('vw-nf-esperado');
+  const espIned = document.getElementById('vw-ined-esperado');
+  if (espNF)   espNF.textContent   = vwFmt(vlrNF);
+  if (espIned) espIned.textContent = vwFmt(vlrIned);
   vwRecalcular();
 }
 
 function vwRecalcular() {
   const vlrVenda = parseFloat(document.getElementById('vw-valor')?.value || 0);
-  let totalConf  = 0;
+  const vlrNF    = parseFloat(document.getElementById('vw-vlrnf')?.value || 0);
+  const vlrIned  = Math.max(0, vlrVenda - vlrNF);
+  let totalNF = 0, totalIned = 0;
 
-  document.querySelectorAll('.vw-bloco').forEach(b => {
-    const tipo = b.dataset.tipo;
-    if (tipo === 'avulsa') {
-      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
-      const dt  = b.querySelector('.vw-b-dt')?.value || '';
-      totalConf += vlr;
-      const prev = b.querySelector('.vw-b-prev');
-      if (prev) prev.innerHTML = vlr > 0
-        ? `→ 1 parcela de <strong>${vwFmt(vlr)}</strong>${dt?' em '+vwFmtD(dt):''}`
-        : '<span style="color:#b45309">Informe o valor e a data.</span>';
-    } else {
-      const n   = parseInt(b.querySelector('.vw-b-n')?.value || 0);
-      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
-      const dt  = b.querySelector('.vw-b-dt')?.value || '';
-      const sub = n * vlr;
-      totalConf += sub;
-      const prev = b.querySelector('.vw-b-prev');
-      if (prev) prev.innerHTML = (n > 0 && vlr > 0)
-        ? `→ <strong>${n}</strong> parcela${n>1?'s':''} de <strong>${vwFmt(vlr)}</strong> mensais${dt?' a partir de '+vwFmtD(dt):''} = <strong style="color:var(--acc2)">${vwFmt(sub)}</strong>`
-        : '<span style="color:#b45309">Preencha quantidade, valor e data.</span>';
-    }
-  });
+  const calcBlocos = (containerId, tipo_venda) => {
+    let total = 0;
+    document.querySelectorAll('#'+containerId+' .vw-bloco').forEach(b => {
+      const tipo = b.dataset.tipo;
+      if (tipo === 'avulsa') {
+        const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+        const dt  = b.querySelector('.vw-b-dt')?.value || '';
+        total += vlr;
+        const prev = b.querySelector('.vw-b-prev');
+        if (prev) prev.innerHTML = vlr > 0
+          ? `→ 1 parcela de <strong>${vwFmt(vlr)}</strong>${dt?' em '+vwFmtD(dt):''}`
+          : '<span style="color:#b45309">Informe o valor e a data.</span>';
+      } else {
+        const n   = parseInt(b.querySelector('.vw-b-n')?.value || 0);
+        const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+        const dt  = b.querySelector('.vw-b-dt')?.value || '';
+        const sub = n * vlr;
+        total += sub;
+        const prev = b.querySelector('.vw-b-prev');
+        if (prev) prev.innerHTML = (n > 0 && vlr > 0)
+          ? `→ <strong>${n}</strong> parcela${n>1?'s':''} de <strong>${vwFmt(vlr)}</strong>${dt?' a partir de '+vwFmtD(dt):''} = <strong>${vwFmt(sub)}</strong>`
+          : '<span style="color:#b45309">Preencha quantidade, valor e data.</span>';
+      }
+    });
+    return total;
+  };
 
-  const el   = document.getElementById('vw-total-conf');
-  const msg  = document.getElementById('vw-restante-msg');
-  const prog = document.getElementById('vw-prog');
-  if (el) el.textContent = vwFmt(totalConf);
+  totalNF   = calcBlocos('vw-blocos-nf',   'NF');
+  totalIned = calcBlocos('vw-blocos-ined', 'Indedutivel');
+
+  // Atualizar contadores dos blocos
+  const elNFConf = document.getElementById('vw-nf-conf');
+  const elINConf = document.getElementById('vw-ined-conf');
+  if (elNFConf) elNFConf.textContent = vwFmt(totalNF);
+  if (elINConf) elINConf.textContent = vwFmt(totalIned);
+
+  const setStatus = (elId, total, esperado) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const diff = Math.abs(esperado - total);
+    if (diff < 0.05)      el.innerHTML = '<span style="color:#065f46;font-weight:700">✓ Ok</span>';
+    else if (total < esperado) el.innerHTML = `<span style="color:#b45309">Falta: ${vwFmt(esperado-total)}</span>`;
+    else                  el.innerHTML = `<span style="color:#991b1b">Excesso: ${vwFmt(total-esperado)}</span>`;
+  };
+  setStatus('vw-nf-status',   totalNF,   vlrNF);
+  setStatus('vw-ined-status', totalIned, vlrIned);
+
+  // Barra total
+  const totalConf = totalNF + totalIned;
+  const pct = vlrVenda > 0 ? Math.min(100, totalConf/vlrVenda*100) : 0;
+  const pctNF   = vlrVenda > 0 ? Math.min(100, totalNF/vlrVenda*100) : 0;
+  const pctIned = vlrVenda > 0 ? Math.min(pct - pctNF, 100-pctNF) : 0;
+  const progNF   = document.getElementById('vw-prog-nf');
+  const progIned = document.getElementById('vw-prog-ined');
+  if (progNF)   progNF.style.width   = pctNF+'%';
+  if (progIned) progIned.style.width = pctIned+'%';
+  const legNF   = document.getElementById('vw-leg-nf');
+  const legIned = document.getElementById('vw-leg-ined');
+  if (legNF)   legNF.textContent   = vwFmt(totalNF);
+  if (legIned) legIned.textContent = vwFmt(totalIned);
 
   const diff = vlrVenda - totalConf;
-  const pct  = vlrVenda > 0 ? Math.min(100, Math.round(totalConf/vlrVenda*100)) : 0;
-  if (prog) { prog.style.width = pct+'%'; prog.style.background = Math.abs(diff)<0.05?'var(--acc)':diff>0?'#f59e0b':'#e53935'; }
+  const msg  = document.getElementById('vw-total-msg');
   if (msg) {
     if (Math.abs(diff) < 0.05) msg.innerHTML = '<span style="color:#065f46;font-weight:700">✓ Totalmente distribuído</span>';
-    else if (diff > 0)          msg.innerHTML = `<span style="color:#b45309">Falta: <strong>${vwFmt(diff)}</strong></span>`;
+    else if (diff > 0)          msg.innerHTML = `<span style="color:#b45309">Falta distribuir: <strong>${vwFmt(diff)}</strong></span>`;
     else                        msg.innerHTML = `<span style="color:#991b1b">Excesso: <strong>${vwFmt(Math.abs(diff))}</strong></span>`;
   }
 }
@@ -2881,16 +2978,21 @@ function vwFmt(v) { return 'R$ '+parseFloat(v||0).toLocaleString('pt-BR',{minimu
 function vwFmtD(s) { try { const [y,m,d]=s.split('-'); return `${d}/${m}/${y}`; } catch(e) { return s; } }
 
 // ── Adicionar bloco avulsa ────────────────────────────────────────────────────
-function vwAddAvulsa(dados) {
-  const container = document.getElementById('vw-blocos');
+function vwAddAvulsa(tipo_venda, dados) {
+  const containerId = tipo_venda === 'Indedutivel' ? 'vw-blocos-ined' : 'vw-blocos-nf';
+  const container = document.getElementById(containerId);
   if (!container) return;
+  const isNF   = tipo_venda !== 'Indedutivel';
+  const tagBg  = isNF ? '#fef3c7' : '#faeeda';
+  const tagClr = isNF ? '#92400e' : '#854f0b';
   const div = document.createElement('div');
   div.className = 'vw-bloco';
   div.dataset.tipo = 'avulsa';
+  div.dataset.tipoVenda = tipo_venda || 'NF';
   div.style.cssText = 'background:var(--bg);border:0.5px solid var(--bdr);border-radius:8px;padding:10px 12px;margin-bottom:8px';
   div.innerHTML = `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:#fef3c7;color:#92400e;flex-shrink:0">Parcela avulsa</span>
+      <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:${tagBg};color:${tagClr};flex-shrink:0">Parcela avulsa</span>
       <input style="flex:1;border:none;background:none;font-size:12px;color:var(--txt2);outline:none" placeholder="Descrição (ex: 1ª entrada)"
         value="${dados?.descricao||''}">
       <button onclick="this.closest('.vw-bloco').remove();vwRecalcular()"
@@ -2916,16 +3018,21 @@ function vwAddAvulsa(dados) {
 }
 
 // ── Adicionar bloco série mensal ──────────────────────────────────────────────
-function vwAddSerie(dados) {
-  const container = document.getElementById('vw-blocos');
+function vwAddSerie(tipo_venda, dados) {
+  const containerId = tipo_venda === 'Indedutivel' ? 'vw-blocos-ined' : 'vw-blocos-nf';
+  const container = document.getElementById(containerId);
   if (!container) return;
+  const isNF   = tipo_venda !== 'Indedutivel';
+  const tagBg  = isNF ? '#e6f1fb' : '#faeeda';
+  const tagClr = isNF ? '#185fa5' : '#854f0b';
   const div = document.createElement('div');
   div.className = 'vw-bloco';
   div.dataset.tipo = 'serie';
+  div.dataset.tipoVenda = tipo_venda || 'NF';
   div.style.cssText = 'background:var(--bg);border:0.5px solid var(--bdr);border-radius:8px;padding:10px 12px;margin-bottom:8px';
   div.innerHTML = `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:#e6f1fb;color:#185fa5;flex-shrink:0">Série mensal</span>
+      <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:${tagBg};color:${tagClr};flex-shrink:0">Série mensal</span>
       <input style="flex:1;border:none;background:none;font-size:12px;color:var(--txt2);outline:none" placeholder="Descrição (ex: saldo em 24x)"
         value="${dados?.descricao||''}">
       <button onclick="this.closest('.vw-bloco').remove();vwRecalcular()"
@@ -2936,14 +3043,14 @@ function vwAddSerie(dados) {
         <label class="fl" style="color:var(--acc2);font-weight:700">Nº de parcelas *</label>
         <input class="fi vw-b-n" type="number" min="1" max="360"
           value="${dados?.n||''}" placeholder="Ex: 24"
-          style="font-size:15px;height:40px;font-weight:700;color:var(--acc2);border-color:rgba(26,140,255,.4)"
+          style="font-size:15px;height:40px;font-weight:700"
           oninput="vwRecalcular()">
       </div>
       <div>
         <label class="fl" style="color:var(--acc);font-weight:700">Valor por parcela (R$) *</label>
         <input class="fi vw-b-vlr" type="number" step="0.01" min="0"
           value="${dados?.valor||''}" placeholder="0,00"
-          style="font-size:15px;height:40px;font-weight:700;color:var(--acc);border-color:rgba(0,217,148,.4)"
+          style="font-size:15px;height:40px;font-weight:700"
           oninput="vwRecalcular()">
       </div>
       <div>
@@ -2964,46 +3071,47 @@ function vwColetarParcelas() {
   let num = 1;
   let ok  = true;
 
-  document.querySelectorAll('.vw-bloco').forEach(b => {
-    const tipo  = b.dataset.tipo;
-    const desc  = b.querySelector('input[placeholder]')?.value?.trim() || '';
-    if (tipo === 'avulsa') {
-      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
-      const dt  = b.querySelector('.vw-b-dt')?.value || '';
-      if (!vlr || !dt) { ok = false; return; }
-      parcelas.push({ tipo:'avulsa', descricao: desc, valor: vlr, data_venc: dt, numero: num++ });
-    } else {
-      const n   = parseInt(b.querySelector('.vw-b-n')?.value || 0);
-      const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
-      const dt  = b.querySelector('.vw-b-dt')?.value || '';
-      if (!n || !vlr || !dt) { ok = false; return; }
-      // Expandir série em parcelas individuais com datas mensais
-      try {
-        let [y, m, d] = dt.split('-').map(Number);
-        for (let i = 0; i < n; i++) {
-          let mo = m + i, yr = y + Math.floor((mo-1)/12);
-          mo = ((mo-1)%12)+1;
-          const dMax = new Date(yr, mo, 0).getDate();
-          const day  = Math.min(d, dMax);
-          const dStr = `${yr}-${String(mo).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-          const pDesc = desc
-            ? `${desc} (${i+1}/${n})`
-            : `Parcela ${num}/${parcelas.length + n}`;
-          parcelas.push({ tipo:'serie', descricao: pDesc, valor: vlr, data_venc: dStr, numero: num++ });
-        }
-      } catch(e) { ok = false; }
-    }
-  });
+  const coletarDeContainer = (containerId, tipo_venda) => {
+    document.querySelectorAll('#'+containerId+' .vw-bloco').forEach(b => {
+      const tipo  = b.dataset.tipo;
+      const desc  = b.querySelector('input[placeholder]')?.value?.trim() || '';
+      if (tipo === 'avulsa') {
+        const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+        const dt  = b.querySelector('.vw-b-dt')?.value || '';
+        if (!vlr || !dt) { ok = false; return; }
+        parcelas.push({ tipo:'avulsa', tipo_venda, descricao: desc, valor: vlr, data_venc: dt, numero: num++ });
+      } else {
+        const n   = parseInt(b.querySelector('.vw-b-n')?.value || 0);
+        const vlr = parseFloat(b.querySelector('.vw-b-vlr')?.value || 0);
+        const dt  = b.querySelector('.vw-b-dt')?.value || '';
+        if (!n || !vlr || !dt) { ok = false; return; }
+        try {
+          let [y, m, d] = dt.split('-').map(Number);
+          for (let i = 0; i < n; i++) {
+            let mo = m + i, yr = y + Math.floor((mo-1)/12);
+            mo = ((mo-1)%12)+1;
+            const dMax = new Date(yr, mo, 0).getDate();
+            const day  = Math.min(d, dMax);
+            const dStr = `${yr}-${String(mo).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+            const pDesc = desc ? `${desc} (${i+1}/${n})` : `Parcela ${num}`;
+            parcelas.push({ tipo:'serie', tipo_venda, descricao: pDesc, valor: vlr, data_venc: dStr, numero: num++ });
+          }
+        } catch(e) { ok = false; }
+      }
+    });
+  };
 
-  // Renumerar corretamente o total
+  coletarDeContainer('vw-blocos-nf',   'NF');
+  coletarDeContainer('vw-blocos-ined', 'Indedutivel');
+
   const total = parcelas.length;
   parcelas.forEach((p, i) => { p.numero = i+1; p.total = total; });
-
   return { parcelas, ok };
 }
 
 function vwNext3() {
   const valor = parseFloat(document.getElementById('vw-valor')?.value || 0);
+  const vlrNF = parseFloat(document.getElementById('vw-vlrnf')?.value || 0);
   const data  = document.getElementById('vw-data')?.value || '';
   if (!valor || valor <= 0) return toast('Informe o valor de venda.', 'er');
   if (!data)                return toast('Informe a data da venda.', 'er');
@@ -3019,23 +3127,28 @@ function vwNext3() {
 
   // Salvar blocos brutos (para restaurar ao voltar)
   const blocos = [];
-  document.querySelectorAll('.vw-bloco').forEach(b => {
-    const tipo = b.dataset.tipo;
-    const desc = b.querySelector('input[placeholder]')?.value?.trim() || '';
-    if (tipo === 'avulsa') {
-      blocos.push({ tipo, descricao: desc,
-        valor:    parseFloat(b.querySelector('.vw-b-vlr')?.value||0),
-        data_venc: b.querySelector('.vw-b-dt')?.value||'' });
-    } else {
-      blocos.push({ tipo, descricao: desc,
-        n:        parseInt(b.querySelector('.vw-b-n')?.value||0),
-        valor:    parseFloat(b.querySelector('.vw-b-vlr')?.value||0),
-        data_venc: b.querySelector('.vw-b-dt')?.value||'' });
-    }
-  });
+  const salvarBlocos = (containerId, tipo_venda) => {
+    document.querySelectorAll('#'+containerId+' .vw-bloco').forEach(b => {
+      const tipo = b.dataset.tipo;
+      const desc = b.querySelector('input[placeholder]')?.value?.trim() || '';
+      if (tipo === 'avulsa') {
+        blocos.push({ tipo, tipo_venda, descricao: desc,
+          valor: parseFloat(b.querySelector('.vw-b-vlr')?.value||0),
+          data_venc: b.querySelector('.vw-b-dt')?.value||'' });
+      } else {
+        blocos.push({ tipo, tipo_venda, descricao: desc,
+          n:        parseInt(b.querySelector('.vw-b-n')?.value||0),
+          valor:    parseFloat(b.querySelector('.vw-b-vlr')?.value||0),
+          data_venc: b.querySelector('.vw-b-dt')?.value||'' });
+      }
+    });
+  };
+  salvarBlocos('vw-blocos-nf',   'NF');
+  salvarBlocos('vw-blocos-ined', 'Indedutivel');
 
   _VW.s3 = {
     'vw-valor':    String(valor),
+    'vw-vlrnf':    String(vlrNF),
     'vw-nf':       document.getElementById('vw-nf')?.value||'',
     'vw-data':     data,
     'vw-portador': document.getElementById('vw-portador')?.value||'',
@@ -3146,6 +3259,7 @@ async function vwSalvar() {
     CompradorEstado:   s2._cliSel?.Estado || '',
     DataVenda:         s3['vw-data'],
     ValorVenda:        parseFloat(s3['vw-valor']||0),
+    ValorNF:           parseFloat(s3['vw-vlrnf']||0),
     NFSaida:           s3['vw-nf'] || '',
     CondicaoPagamento: 'Personalizado',
     NumeroParcelas:    (s3.parcelas||[]).length,
@@ -3184,23 +3298,48 @@ async function vwDetalhe(id) {
 
   function fmtBR(v) { return 'R$ '+parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
   function fmtD(s)  { if(!s) return '—'; try { const [y,m,d]=s.split('-'); return `${d}/${m}/${y}`; } catch(e){return s;} }
-  const statusStyle={Quitado:'background:#d1fae5;color:#065f46',Pendente:'background:#fef3c7;color:#92400e',Cancelado:'background:#fee2e2;color:#991b1b'};
+  const statusStyle={Quitado:'background:#d1fae5;color:#065f46',Pendente:'background:#fef3c7;color:#92400e',Cancelado:'background:#fee2e2;color:#991b1b',Recebido:'background:#d1fae5;color:#065f46',Aberto:'background:#fef3c7;color:#92400e'};
 
-  const parcsHtml = (vf.parcelas||[]).map(p=>`
-    <tr>
-      <td style="text-align:center">${p.Parcela}/${p.TotalParcelas}</td>
-      <td>${fmtD(p.Vencimento)}</td>
-      <td style="text-align:right;font-weight:700">${fmtBR(p.Valor)}</td>
-      <td style="text-align:right;color:#065f46">${fmtBR(p.VlrRecebido)}</td>
-      <td style="text-align:center">
-        <span style="${statusStyle[p.Status]||''};padding:2px 9px;border-radius:10px;font-size:10px;font-weight:700">${p.Status}</span>
-      </td>
-      <td style="text-align:center">
-        ${p.Status!=='Recebido'
-          ?`<button class="btn btn-s" style="font-size:11px;height:26px;padding:0 10px" onclick="vwReceberParcela(${id},${p.ID},${p.Valor})">✅ Receber</button>`
-          :'<span style="font-size:11px;color:var(--txt3)">Recebido</span>'}
-      </td>
-    </tr>`).join('');
+  const vlrNF   = parseFloat(vf.ValorNF || 0);
+  const vlrIned = Math.max(0, parseFloat(vf.ValorVenda||0) - vlrNF);
+
+  const renderGrupoParcelas = (titulo, parcelas, corBg, corBadge, corTexto) => {
+    if (!parcelas.length) return '';
+    const rows = parcelas.map(p=>`
+      <tr>
+        <td style="text-align:center">${p.Parcela}/${p.TotalParcelas}</td>
+        <td>${fmtD(p.Vencimento)}</td>
+        <td style="text-align:right;font-weight:700">${fmtBR(p.Valor)}</td>
+        <td style="text-align:right;color:#065f46">${fmtBR(p.VlrRecebido)}</td>
+        <td style="text-align:center">
+          <span style="${statusStyle[p.Status]||''};padding:2px 9px;border-radius:10px;font-size:10px;font-weight:700">${p.Status}</span>
+        </td>
+        <td style="text-align:center">
+          ${p.Status!=='Recebido'
+            ?`<button class="btn btn-s" style="font-size:11px;height:26px;padding:0 10px" onclick="vwReceberParcela(${id},${p.ID},${p.Valor})">✅ Receber</button>`
+            :'<span style="font-size:11px;color:var(--txt3)">Recebido</span>'}
+        </td>
+      </tr>`).join('');
+    return `
+      <div style="margin-bottom:14px">
+        <div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:6px;display:inline-block;margin-bottom:8px;background:${corBg};color:${corTexto}">${titulo} — ${parcelas.length} parcela(s)</div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido</th><th>Status</th><th>Ação</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`;
+  };
+
+  const parcsNF    = (vf.parcelas||[]).filter(p=>p.TipoVenda==='NF');
+  const parcsIned  = (vf.parcelas||[]).filter(p=>p.TipoVenda==='Indedutivel');
+  const parcsNorm  = (vf.parcelas||[]).filter(p=>!p.TipoVenda||p.TipoVenda==='Normal');
+
+  const parcsHtml =
+    renderGrupoParcelas('📄 NF fiscal',        parcsNF,   '#e6f1fb','#185fa5','#185fa5') +
+    renderGrupoParcelas('💰 Parte indedutível', parcsIned, '#faeeda','#854f0b','#854f0b') +
+    renderGrupoParcelas('📋 Parcelas',          parcsNorm, 'var(--sur2)','var(--txt2)','var(--txt2)');
 
   const modal = document.createElement('div');
   modal.id = 'vw-modal-detalhe';
@@ -3218,11 +3357,14 @@ async function vwDetalhe(id) {
       </div>
     </div>
     <div style="padding:20px 24px">
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
-        <div class="sc b"><div class="sc-lb">Valor da venda</div><div class="sc-v" style="font-size:18px">${fmtBR(vf.ValorVenda)}</div><div class="sc-s">${vf.CondicaoPagamento}</div></div>
-        <div class="sc b"><div class="sc-lb">Recebido</div><div class="sc-v" style="font-size:18px;color:var(--acc)">${fmtBR(vf.VlrRecebido||0)}</div><div class="sc-s">${(vf.parcelas||[]).filter(p=>p.Status==='Recebido').length}/${vf.NumeroParcelas||1} parcela(s)</div></div>
-        <div class="sc b"><div class="sc-lb">Pendente</div><div class="sc-v" style="font-size:18px;color:#b45309">${fmtBR((vf.ValorVenda||0)-(vf.VlrRecebido||0))}</div><div class="sc-s">A receber</div></div>
+      <!-- KPIs -->
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px">
+        <div class="sc b"><div class="sc-lb">Valor da venda</div><div class="sc-v" style="font-size:16px">${fmtBR(vf.ValorVenda)}</div><div class="sc-s">${vf.CondicaoPagamento}</div></div>
+        <div class="sc b"><div class="sc-lb">Valor NF saída</div><div class="sc-v" style="font-size:16px;color:#185fa5">${fmtBR(vlrNF)}</div><div class="sc-s">NF fiscal</div></div>
+        <div class="sc b"><div class="sc-lb">Parte indedutível</div><div class="sc-v" style="font-size:16px;color:#ba7517">${fmtBR(vlrIned)}</div><div class="sc-s">Venda − NF</div></div>
+        <div class="sc b"><div class="sc-lb">Recebido</div><div class="sc-v" style="font-size:16px;color:var(--acc)">${fmtBR(vf.VlrRecebido||0)}</div><div class="sc-s">${(vf.parcelas||[]).filter(p=>p.Status==='Recebido').length}/${(vf.parcelas||[]).length} parcela(s)</div></div>
       </div>
+      <!-- Veículo / Comprador -->
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
         <div style="background:var(--sur2);border-radius:8px;padding:12px 14px">
           <div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Veículo</div>
@@ -3238,16 +3380,11 @@ async function vwDetalhe(id) {
           <div style="font-size:12px;color:var(--txt3)">CPF/CNPJ: ${vf.CompradorCPFCNPJ||'—'}</div>
           ${vf.CompradorEndereco?`<div style="font-size:12px;color:var(--txt3)">${vf.CompradorEndereco}${vf.CompradorCidade?' — '+vf.CompradorCidade:''}${vf.CompradorEstado?'/'+vf.CompradorEstado:''}</div>`:''}
           ${vf.EmailComprador?`<div style="font-size:12px;color:var(--acc2);margin-top:2px">${vf.EmailComprador}</div>`:''}
-          ${vf.TelComprador?`<div style="font-size:12px;color:var(--txt3)">${vf.TelComprador}</div>`:''}
         </div>
       </div>
-      <div style="font-size:11px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Parcelas / Recebimentos</div>
-      <div class="tbl-wrap">
-        <table class="tbl">
-          <thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido</th><th>Status</th><th>Ação</th></tr></thead>
-          <tbody>${parcsHtml}</tbody>
-        </table>
-      </div>
+      <!-- Parcelas agrupadas -->
+      <div style="font-size:11px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Parcelas / Recebimentos</div>
+      ${parcsHtml}
     </div>
   </div>`;
   document.getElementById('vw-modal-detalhe')?.remove();

@@ -1,0 +1,5 @@
+*.db 
+rentgestV3.zip 
+rentgest1.db 
+__pycache__/ 
+venv/ 
